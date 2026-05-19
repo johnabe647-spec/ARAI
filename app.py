@@ -116,8 +116,11 @@ DB_PATH = "arai_africa.db"
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS organizations (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, org_id TEXT NOT NULL, created_at TEXT NOT NULL)''')
+    # Organizations
+    c.execute('''CREATE TABLE IF NOT EXISTS organizations (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, teams_webhook TEXT)''')
+    # Users
+    c.execute('''CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, org_id TEXT NOT NULL, created_at TEXT NOT NULL, totp_secret TEXT, language TEXT DEFAULT 'en', consent_given INTEGER DEFAULT 0)''')
+    # Receipts
     c.execute('''CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, merchant TEXT NOT NULL, original_merchant TEXT, total_amount REAL, total_amount_usd REAL, tax_amount REAL, tax_amount_usd REAL, receipt_date TEXT, filename TEXT, category TEXT, created_at TEXT, created_by TEXT, confidence TEXT, has_image INTEGER, currency TEXT, tags TEXT, notes TEXT, tax_deductible INTEGER, share_token TEXT, share_count INTEGER, imported INTEGER, workflow_status TEXT, risk_score REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS receipt_images (receipt_id TEXT PRIMARY KEY, image_base64 TEXT, FOREIGN KEY (receipt_id) REFERENCES receipts(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, date TEXT, time TEXT, transaction_type TEXT, amount REAL, sender TEXT, receiver TEXT, reference TEXT, status TEXT, provider TEXT, currency TEXT, risk_score REAL, workflow_status TEXT, wallet TEXT, fee REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
@@ -135,48 +138,31 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS audit_programs (id TEXT PRIMARY KEY, org_id TEXT, client_name TEXT, program_json TEXT, created_at TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS staff_activity (user_email TEXT, date TEXT, hours_logged REAL, tasks_completed INTEGER, PRIMARY KEY (user_email, date))''')
     c.execute('''CREATE TABLE IF NOT EXISTS client_engagement (client_id TEXT, org_id TEXT, last_audit_date TEXT, engagement_frequency TEXT, churn_risk REAL)''')
+    # AM Testing tables (used by the plugin)
     c.execute('''CREATE TABLE IF NOT EXISTS sales_people (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, email TEXT, region TEXT, target_amount REAL, current_sales REAL DEFAULT 0, last_updated TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS sales_activities (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, sales_person_id TEXT NOT NULL, date TEXT, amount REAL, client_name TEXT, product TEXT, notes TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (sales_person_id) REFERENCES sales_people(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS business_dev (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, quarter TEXT, kpi_name TEXT, target REAL, achieved REAL, status TEXT, last_updated TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
-    # Updated landlords table
-    c.execute('''CREATE TABLE IF NOT EXISTS landlords (
-        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, property TEXT, 
-        monthly_rent REAL, due_day INTEGER, last_paid_date TEXT, next_due_date TEXT, active INTEGER DEFAULT 1,
-        expiry_date TEXT, contract_length_months INTEGER, contract_sign_date TEXT, billboard_location TEXT,
-        contract_pdf_id TEXT, teams_file_url TEXT,
-        FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS landlords (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, property TEXT, monthly_rent REAL, due_day INTEGER, last_paid_date TEXT, next_due_date TEXT, active INTEGER DEFAULT 1, expiry_date TEXT, contract_length_months INTEGER, contract_sign_date TEXT, billboard_location TEXT, contract_pdf_id TEXT, teams_file_url TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS landlord_payments (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, landlord_id TEXT NOT NULL, payment_date TEXT, amount REAL, reference TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (landlord_id) REFERENCES landlords(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS campaign_projects (
-        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_name TEXT, client TEXT, 
-        billboard_size TEXT, site TEXT, due_date TEXT, status TEXT, created_by TEXT, created_at TEXT, notes TEXT,
-        editable_by TEXT,
-        FOREIGN KEY (org_id) REFERENCES organizations(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS capex_projects (
-        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_name TEXT, budget REAL, spent_to_date REAL, 
-        start_date TEXT, expected_end_date TEXT, actual_end_date TEXT, status TEXT, progress_percent INTEGER DEFAULT 0, 
-        notes TEXT, location TEXT, size TEXT, assigned_team_id TEXT,
-        FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS campaign_projects (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_name TEXT, client TEXT, billboard_size TEXT, site TEXT, due_date TEXT, status TEXT, created_by TEXT, created_at TEXT, notes TEXT, editable_by TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS capex_projects (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_name TEXT, budget REAL, spent_to_date REAL, start_date TEXT, expected_end_date TEXT, actual_end_date TEXT, status TEXT, progress_percent INTEGER DEFAULT 0, notes TEXT, location TEXT, size TEXT, assigned_team_id TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS capex_expenses (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_id TEXT NOT NULL, expense_date TEXT, amount REAL, category TEXT, vendor TEXT, receipt_id TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (project_id) REFERENCES capex_projects(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS project_teams (
-        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_id TEXT NOT NULL, team_name TEXT, 
-        leader_email TEXT, members TEXT, created_at TEXT,
+    c.execute('''CREATE TABLE IF NOT EXISTS project_teams (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_id TEXT NOT NULL, team_name TEXT, leader_email TEXT, members TEXT, created_at TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (project_id) REFERENCES capex_projects(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_funds (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_name TEXT, initial_balance REAL, current_balance REAL, custodian TEXT, last_reconciled TEXT, weekly_balance REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_transactions (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_id TEXT NOT NULL, transaction_date TEXT, amount REAL, type TEXT, category TEXT, description TEXT, receipt_id TEXT, approved_by TEXT, receipts_received INTEGER, prd_document_id TEXT, prd_status TEXT, operations_approved INTEGER, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (fund_id) REFERENCES petty_cash_funds(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS extracted_contracts (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, landlord_id TEXT, pdf_document_id TEXT, extracted_data TEXT, created_at TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS pending_users (email TEXT PRIMARY KEY, org_name TEXT NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, verification_code TEXT NOT NULL, code_expiry TEXT NOT NULL, created_at TEXT NOT NULL)''')
+    # Plugin configuration table
+    c.execute('''CREATE TABLE IF NOT EXISTS client_module_config (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        module_name TEXT NOT NULL,
+        enabled INTEGER DEFAULT 1,
+        created_at TEXT,
         FOREIGN KEY (org_id) REFERENCES organizations(id),
-        FOREIGN KEY (project_id) REFERENCES capex_projects(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_funds (
-        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_name TEXT, initial_balance REAL, current_balance REAL, 
-        custodian TEXT, last_reconciled TEXT, weekly_balance REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_transactions (
-        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_id TEXT NOT NULL, transaction_date TEXT, amount REAL, 
-        type TEXT, category TEXT, description TEXT, receipt_id TEXT, approved_by TEXT,
-        receipts_received INTEGER, prd_document_id TEXT, prd_status TEXT, operations_approved INTEGER,
-        FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (fund_id) REFERENCES petty_cash_funds(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS extracted_contracts (
-        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, landlord_id TEXT, pdf_document_id TEXT,
-        extracted_data TEXT, created_at TEXT,
-        FOREIGN KEY (org_id) REFERENCES organizations(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS pending_users (
-        email TEXT PRIMARY KEY, org_name TEXT NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL,
-        verification_code TEXT NOT NULL, code_expiry TEXT NOT NULL, created_at TEXT NOT NULL)''')
+        UNIQUE(org_id, module_name)
+    )''')
+    # Indexes
     c.execute('CREATE INDEX IF NOT EXISTS idx_trans_org_date ON transactions(org_id, date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_receipts_org_date ON receipts(org_id, receipt_date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_audit_org_time ON audit_log(org_id, timestamp)')
@@ -185,12 +171,14 @@ def init_db():
     c.execute('CREATE INDEX IF NOT EXISTS idx_capex_projects_status ON capex_projects(org_id, status)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_campaign_due_date ON campaign_projects(org_id, due_date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_petty_cash_weekly ON petty_cash_funds(org_id, last_reconciled)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_client_module_config ON client_module_config(org_id)')
     conn.commit()
     conn.close()
     migrate_db()
 
 def migrate_db():
     with get_db() as conn:
+        # Users table missing columns
         cursor = conn.execute("PRAGMA table_info(users)")
         existing_cols = [row[1] for row in cursor.fetchall()]
         if 'totp_secret' not in existing_cols:
@@ -199,6 +187,7 @@ def migrate_db():
             conn.execute("ALTER TABLE users ADD COLUMN language TEXT DEFAULT 'en'")
         if 'consent_given' not in existing_cols:
             conn.execute("ALTER TABLE users ADD COLUMN consent_given INTEGER DEFAULT 0")
+        # Landlords table missing columns
         cursor2 = conn.execute("PRAGMA table_info(landlords)")
         landlord_cols = [row[1] for row in cursor2.fetchall()]
         if 'expiry_date' not in landlord_cols:
@@ -213,10 +202,12 @@ def migrate_db():
             conn.execute("ALTER TABLE landlords ADD COLUMN contract_pdf_id TEXT")
         if 'teams_file_url' not in landlord_cols:
             conn.execute("ALTER TABLE landlords ADD COLUMN teams_file_url TEXT")
+        # Campaign projects missing editable_by
         cursor3 = conn.execute("PRAGMA table_info(campaign_projects)")
         campaign_cols = [row[1] for row in cursor3.fetchall()]
         if 'editable_by' not in campaign_cols:
             conn.execute("ALTER TABLE campaign_projects ADD COLUMN editable_by TEXT")
+        # CAPEX projects missing location, size, assigned_team_id
         cursor4 = conn.execute("PRAGMA table_info(capex_projects)")
         capex_cols = [row[1] for row in cursor4.fetchall()]
         if 'location' not in capex_cols:
@@ -225,10 +216,12 @@ def migrate_db():
             conn.execute("ALTER TABLE capex_projects ADD COLUMN size TEXT")
         if 'assigned_team_id' not in capex_cols:
             conn.execute("ALTER TABLE capex_projects ADD COLUMN assigned_team_id TEXT")
+        # Petty cash funds missing weekly_balance
         cursor5 = conn.execute("PRAGMA table_info(petty_cash_funds)")
         pc_funds_cols = [row[1] for row in cursor5.fetchall()]
         if 'weekly_balance' not in pc_funds_cols:
             conn.execute("ALTER TABLE petty_cash_funds ADD COLUMN weekly_balance REAL")
+        # Petty cash transactions missing new columns
         cursor6 = conn.execute("PRAGMA table_info(petty_cash_transactions)")
         pc_tx_cols = [row[1] for row in cursor6.fetchall()]
         if 'receipts_received' not in pc_tx_cols:
@@ -239,16 +232,24 @@ def migrate_db():
             conn.execute("ALTER TABLE petty_cash_transactions ADD COLUMN prd_status TEXT DEFAULT 'Pending'")
         if 'operations_approved' not in pc_tx_cols:
             conn.execute("ALTER TABLE petty_cash_transactions ADD COLUMN operations_approved INTEGER DEFAULT 0")
+        # Organizations missing teams_webhook
         cursor7 = conn.execute("PRAGMA table_info(organizations)")
         org_cols = [row[1] for row in cursor7.fetchall()]
         if 'teams_webhook' not in org_cols:
             conn.execute("ALTER TABLE organizations ADD COLUMN teams_webhook TEXT")
+        # Pending users table
         cursor8 = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='pending_users'")
         if not cursor8.fetchone():
             conn.execute('''CREATE TABLE pending_users (
                 email TEXT PRIMARY KEY, org_name TEXT NOT NULL, name TEXT NOT NULL,
                 password_hash TEXT NOT NULL, verification_code TEXT NOT NULL,
                 code_expiry TEXT NOT NULL, created_at TEXT NOT NULL)''')
+        # Client module config table
+        conn.execute('''CREATE TABLE IF NOT EXISTS client_module_config (
+            id TEXT PRIMARY KEY, org_id TEXT NOT NULL, module_name TEXT NOT NULL,
+            enabled INTEGER DEFAULT 1, created_at TEXT,
+            FOREIGN KEY (org_id) REFERENCES organizations(id),
+            UNIQUE(org_id, module_name))''')
         conn.commit()
 
 @contextmanager
@@ -1059,8 +1060,8 @@ AFRICAN_BANKS = {
 def parse_bank_statement(file_bytes, bank_name):
     # Simulate parsing – in production use pdfplumber etc.
     return [{'date': datetime.now().strftime('%Y-%m-%d'), 'amount': random.uniform(100,5000), 'provider':bank_name, 'currency':'USD', 'status':'Completed'} for _ in range(5)]
+# ==================== CORE UI MODULES ====================
 
-# ==================== UI MODULES (Original + High-Value) ====================
 def similarity_module():
     st.markdown(f"## 🔍 {t('similarity')}")
     txs = load_transactions()
@@ -1340,7 +1341,7 @@ def user_activity_module():
 
 def settings_module():
     st.markdown(f"## ⚙️ {t('settings')}")
-    tabs = st.tabs([t('general'), t('2fa'), t('email_reports'), t('language'), t('auto_categorization'), t('delete_my_data')])
+    tabs = st.tabs([t('general'), t('2fa'), t('email_reports'), t('language'), t('auto_categorization'), t('delete_my_data'), "Organisation Modules"])
     with tabs[0]:
         st.session_state.auto_categorize = st.toggle(t('auto_categorization'), st.session_state.get('auto_categorize', True))
         if st.button(t('generate_demo_data')): generate_demo_data(); st.success(t('demo_data_added'))
@@ -1379,6 +1380,8 @@ def settings_module():
             st.session_state.user = None
             st.success(t('data_deleted'))
             st.rerun()
+    with tabs[6]:
+        module_management_ui()
 
 def help_module():
     st.markdown(f"## ℹ️ {t('help')}")
@@ -1525,9 +1528,13 @@ def multi_bank_module():
         for tx in txs: add_transaction(tx)
         st.success(f"Parsed {len(txs)} transactions from {bank}")
 
-# ==================== AM TESTING MODULES (UPDATED) ====================
-def sales_monitoring_module():
-    st.markdown(f"## 📊 {t('sales_monitor')}")
+# ==================== AM TESTING PLUGIN (all features) ====================
+def am_testing_module():
+    st.markdown(f"## 🧪 {t('am_testing')}")
+    st.markdown(f"*{t('am_testing')}*")
+    
+    # Sales Monitoring
+    st.markdown(f"### 📊 {t('sales_monitor')}")
     with get_db() as conn:
         count = conn.execute('SELECT COUNT(*) FROM sales_people WHERE org_id=?', (current_org_id(),)).fetchone()[0]
         if count == 0:
@@ -1570,10 +1577,10 @@ def sales_monitoring_module():
         st.plotly_chart(fig, use_container_width=True)
     else:
         st.info(t('no_receipts'))
-
-def business_dev_module():
-    st.markdown(f"## 📈 {t('business_dev')}")
-    with st.form("bd_form"):
+    
+    # Business Dev
+    st.markdown(f"### 📈 {t('business_dev')}")
+    with st.form("bd_form_plugin"):
         quarter = st.selectbox(t('quarter'), ["Q1", "Q2", "Q3", "Q4"])
         kpi_name = st.text_input(t('kpi_name'), "Revenue Growth")
         target = st.number_input(t('target'), min_value=0.0, step=1000.0)
@@ -1596,14 +1603,11 @@ def business_dev_module():
                 st.progress(min(progress, 1.0), text=f"{row['quarter']} - {row['kpi_name']}: {row['achieved']}/{row['target']} ({progress:.0%})")
         else:
             st.info(t('no_receipts'))
-
-def landlord_payments_module():
-    st.markdown(f"## 🏢 {t('landlords')}")
-    st.markdown(f"*{t('landlords')}*")
     
-    # Upload contract PDF (Manual)
+    # Landlord Payments (full)
+    st.markdown(f"### 🏢 {t('landlords')}")
     with st.expander("📄 Upload Contract PDF (Manual)"):
-        uploaded_pdf = st.file_uploader("Choose PDF contract", type=['pdf'], key="contract_pdf")
+        uploaded_pdf = st.file_uploader("Choose PDF contract", type=['pdf'], key="contract_pdf_plugin")
         if uploaded_pdf:
             ok, msg = validate_file_upload(uploaded_pdf, max_size_mb=10, allowed_types=['application/pdf'])
             if ok:
@@ -1617,11 +1621,10 @@ def landlord_payments_module():
                     st.warning("Could not extract data automatically. Please fill manually.")
             else:
                 st.error(msg)
-    
     with st.expander("🔄 Sync from Microsoft Teams"):
-        teams_webhook = st.text_input("Teams Webhook URL (for receiving file notifications)", key="teams_webhook_landlord")
-        if st.button("Fetch Latest Contract from Teams"):
-            file_url = st.text_input("File URL from Teams")
+        teams_webhook = st.text_input("Teams Webhook URL (for receiving file notifications)", key="teams_webhook_landlord_plugin")
+        if st.button("Fetch Latest Contract from Teams", key="fetch_teams_plugin"):
+            file_url = st.text_input("File URL from Teams", key="teams_url_plugin")
             if file_url:
                 try:
                     response = requests.get(file_url, timeout=10)
@@ -1634,8 +1637,7 @@ def landlord_payments_module():
                         st.error("Failed to download file")
                 except Exception as e:
                     st.error(f"Error: {e}")
-    
-    with st.form("add_landlord"):
+    with st.form("add_landlord_plugin"):
         landlord_name = st.text_input(t('landlord_name'), value=st.session_state.get('extracted_contract',{}).get('landlord_name',''))
         property_name = st.text_input(t('property_name'))
         monthly_rent = st.number_input(t('monthly_rent'), min_value=0.0, step=500.0,
@@ -1666,7 +1668,6 @@ def landlord_payments_module():
                 conn.commit()
             st.success(t('landlord_added'))
             st.rerun()
-    
     with get_db() as conn:
         landlords = conn.execute('SELECT * FROM landlords WHERE org_id=? AND active=1', (current_org_id(),)).fetchall()
         if landlords:
@@ -1692,13 +1693,10 @@ def landlord_payments_module():
                     st.rerun()
         else:
             st.info(t('no_receipts'))
-
-def campaign_flighting_module():
-    st.markdown(f"## 🎯 {t('campaign_flighting')}")
-    st.markdown(f"*{t('campaign_flighting')}*")
     
+    # Campaign Flighting
+    st.markdown(f"### 🎯 {t('campaign_flighting')}")
     user_can_edit = st.session_state.user_role in ['admin', 'manager']
-    
     events = []
     with get_db() as conn:
         projects = conn.execute('SELECT project_name, due_date, client, billboard_size, site, id, created_by, editable_by FROM campaign_projects WHERE org_id=?', (current_org_id(),)).fetchall()
@@ -1717,13 +1715,12 @@ def campaign_flighting_module():
         "slotMinTime": "06:00:00",
         "slotMaxTime": "20:00:00",
     }
-    cal = calendar(events=events, options=calendar_options, key="campaign_calendar")
+    cal = calendar(events=events, options=calendar_options, key="campaign_calendar_plugin")
     if cal and cal.get("eventClick") and user_can_edit:
         st.info(f"Event clicked: {cal['eventClick']['event']['title']}")
-    
     if user_can_edit:
         with st.expander(f"➕ {t('add_project')}"):
-            with st.form("add_campaign"):
+            with st.form("add_campaign_plugin"):
                 project_name = st.text_input(t('project_name'))
                 client = st.text_input(t('client'))
                 billboard_size = st.selectbox(t('billboard_size'), ["Small", "Medium", "Large", "Extra Large", "Digital", "Airport", "Mall Transit"])
@@ -1746,11 +1743,11 @@ def campaign_flighting_module():
                     st.rerun()
     else:
         st.info("Only admin or team leaders can add/edit campaigns.")
-
-def capex_projects_module():
-    st.markdown(f"## 🏗️ {t('capex')}")
+    
+    # CAPEX Projects
+    st.markdown(f"### 🏗️ {t('capex')}")
     with st.expander(f"➕ {t('new_capex_project')}"):
-        with st.form("new_capex"):
+        with st.form("new_capex_plugin"):
             proj_name = st.text_input(t('project_name'))
             budget = st.number_input(t('total_budget'), min_value=0.0, step=10000.0)
             start_date = st.date_input(t('start_date'), datetime.now())
@@ -1758,7 +1755,7 @@ def capex_projects_module():
             location = st.text_input("Location")
             size = st.text_input("Size (sqm, etc.)")
             notes = st.text_area(t('notes'))
-            drawings = st.file_uploader("Upload Drawings (PDF/Images)", type=['pdf','jpg','png','dwg'], accept_multiple_files=True)
+            drawings = st.file_uploader("Upload Drawings (PDF/Images)", type=['pdf','jpg','png','dwg'], accept_multiple_files=True, key="capex_drawings_plugin")
             if st.form_submit_button(t('create_project')):
                 pid = str(uuid.uuid4())
                 with get_db() as conn:
@@ -1772,7 +1769,6 @@ def capex_projects_module():
                     upload_document(drawing, receipt_id=pid)
                 st.success(t('project_created'))
                 st.rerun()
-    
     with get_db() as conn:
         projects = conn.execute('SELECT * FROM capex_projects WHERE org_id=? ORDER BY start_date DESC', (current_org_id(),)).fetchall()
         if projects:
@@ -1794,7 +1790,6 @@ def capex_projects_module():
                     with col2:
                         st.progress(p['progress_percent']/100, text=f"{t('progress')}: {p['progress_percent']}%")
                     st.caption(f"{t('start_date')}: {p['start_date']} | {t('expected_end_date')}: {p['expected_end_date']}")
-                    
                     if editable:
                         st.markdown("### Team Assignment")
                         team_id = p['assigned_team_id']
@@ -1805,10 +1800,10 @@ def capex_projects_module():
                                 st.write(f"Team: {team['team_name']}")
                                 st.write(f"Leader: {team['leader_email']}")
                                 st.write(f"Members: {', '.join(members)}")
-                                if st.button("Reassign Team", key=f"reassign_{p['id']}"):
+                                if st.button("Reassign Team", key=f"reassign_{p['id']}_plugin"):
                                     team_id = None
-                        if not team_id or st.button("Assign New Team"):
-                            with st.form(key=f"assign_team_{p['id']}"):
+                        if not team_id or st.button("Assign New Team", key=f"assign_new_{p['id']}_plugin"):
+                            with st.form(key=f"assign_team_{p['id']}_plugin"):
                                 team_name = st.text_input("Team Name")
                                 leader = st.text_input("Project Manager Email")
                                 members = st.text_area("Team Members (comma separated emails)")
@@ -1830,8 +1825,7 @@ def capex_projects_module():
                                     st.rerun()
                     else:
                         st.info("Only admin or project manager can edit team assignment.")
-                    
-                    with st.form(key=f"expense_{p['id']}"):
+                    with st.form(key=f"expense_{p['id']}_plugin"):
                         expense_date = st.date_input(t('expense_date'), datetime.now())
                         expense_amount = st.number_input(t('amount'), min_value=0.0, step=100.0)
                         expense_category = st.selectbox(t('category'), ["Equipment", "Construction", "Consulting", "Software", "Other"])
@@ -1850,14 +1844,14 @@ def capex_projects_module():
                     if drawings:
                         st.markdown("**Drawings**")
                         for d in drawings:
-                            st.download_button(d['filename'], data=d['file_data'], file_name=d['filename'], key=f"drawing_{d['id']}")
+                            st.download_button(d['filename'], data=d['file_data'], file_name=d['filename'], key=f"drawing_{d['id']}_plugin")
         else:
             st.info(t('no_receipts'))
-
-def petty_cash_module():
-    st.markdown(f"## 💵 {t('petty_cash')}")
+    
+    # Petty Cash
+    st.markdown(f"### 💵 {t('petty_cash')}")
     with st.expander(f"➕ {t('new_petty_cash_fund')}"):
-        with st.form("new_fund"):
+        with st.form("new_fund_plugin"):
             fund_name = st.text_input(t('fund_name'), "Office Petty Cash")
             initial_balance = st.number_input(t('initial_balance'), min_value=0.0, step=500.0)
             custodian = st.text_input(t('custodian'))
@@ -1869,32 +1863,30 @@ def petty_cash_module():
                     conn.commit()
                 st.success(t('fund_created'))
                 st.rerun()
-    
     with get_db() as conn:
         funds = conn.execute('SELECT * FROM petty_cash_funds WHERE org_id=?', (current_org_id(),)).fetchall()
         if funds:
             for fund in funds:
                 f = dict(fund)
                 with st.expander(f"💰 {f['fund_name']} – {t('current_balance')}: {format_currency(f['current_balance'], 'USD')} ({t('custodian')}: {f['custodian']})"):
-                    weekly_balance = st.number_input("Weekly Balance", value=f['weekly_balance'] or f['current_balance'], key=f"weekly_{f['id']}")
-                    if st.button("Update Weekly Balance", key=f"update_weekly_{f['id']}"):
+                    weekly_balance = st.number_input("Weekly Balance", value=f['weekly_balance'] or f['current_balance'], key=f"weekly_{f['id']}_plugin")
+                    if st.button("Update Weekly Balance", key=f"update_weekly_{f['id']}_plugin"):
                         with get_db() as conn2:
                             conn2.execute('UPDATE petty_cash_funds SET weekly_balance=? WHERE id=?', (weekly_balance, f['id']))
                             conn2.commit()
                         st.success("Weekly balance updated")
-                    
                     col1, col2 = st.columns(2)
                     with col1:
-                        tx_type = st.selectbox(t('transaction_type'), ["Expense", "Top-up"], key=f"type_{f['id']}")
-                        amount = st.number_input(t('amount'), min_value=0.0, step=10.0, key=f"amt_{f['id']}")
-                        category = st.text_input(t('category'), key=f"cat_{f['id']}")
+                        tx_type = st.selectbox(t('transaction_type'), ["Expense", "Top-up"], key=f"type_{f['id']}_plugin")
+                        amount = st.number_input(t('amount'), min_value=0.0, step=10.0, key=f"amt_{f['id']}_plugin")
+                        category = st.text_input(t('category'), key=f"cat_{f['id']}_plugin")
                     with col2:
-                        description = st.text_area(t('description'), key=f"desc_{f['id']}")
-                        receipt = st.file_uploader(t('receipt_optional'), type=['jpg','png','pdf'], key=f"rec_{f['id']}")
-                        prd = st.file_uploader("Purchase Request Document (PRD)", type=['pdf','doc','docx'], key=f"prd_{f['id']}")
-                        prd_status = st.selectbox("PRD Status", ["Pending", "Approved", "Rejected"], key=f"prd_status_{f['id']}")
-                        ops_approval = st.checkbox("Operations Approval", key=f"ops_{f['id']}")
-                    if st.button(t('record_transaction'), key=f"btn_{f['id']}"):
+                        description = st.text_area(t('description'), key=f"desc_{f['id']}_plugin")
+                        receipt = st.file_uploader(t('receipt_optional'), type=['jpg','png','pdf'], key=f"rec_{f['id']}_plugin")
+                        prd = st.file_uploader("Purchase Request Document (PRD)", type=['pdf','doc','docx'], key=f"prd_{f['id']}_plugin")
+                        prd_status = st.selectbox("PRD Status", ["Pending", "Approved", "Rejected"], key=f"prd_status_{f['id']}_plugin")
+                        ops_approval = st.checkbox("Operations Approval", key=f"ops_{f['id']}_plugin")
+                    if st.button(t('record_transaction'), key=f"btn_{f['id']}_plugin"):
                         receipt_id = None
                         if receipt:
                             ok, msg = validate_file_upload(receipt, max_size_mb=5)
@@ -1922,7 +1914,6 @@ def petty_cash_module():
                             conn2.commit()
                         st.success(t('transaction_recorded'))
                         st.rerun()
-                    
                     with get_db() as conn2:
                         txs = conn2.execute('''SELECT transaction_date, amount, type, category, description, receipts_received, prd_status, operations_approved 
                                               FROM petty_cash_transactions WHERE fund_id=? ORDER BY transaction_date DESC LIMIT 10''', (f['id'],)).fetchall()
@@ -1933,7 +1924,345 @@ def petty_cash_module():
         else:
             st.info(t('no_receipts'))
 
-# ==================== LEGAL PAGES ====================
+# ==================== PLUGIN REGISTRY ====================
+PLUGINS = {
+    "am_testing": {
+        "name": "AM Testing",
+        "icon": "🧪",
+        "render": am_testing_module
+    }
+    # Add more plugins here as you develop them
+}
+
+# ==================== ADMIN UI FOR MODULE MANAGEMENT ====================
+def module_management_ui():
+    st.markdown("### Organisation Module Management")
+    with get_db() as conn:
+        orgs = conn.execute('SELECT id, name FROM organizations').fetchall()
+    if not orgs:
+        st.info("No organisations found.")
+        return
+    selected_org = st.selectbox("Select Organisation", [f"{o['name']} ({o['id'][:8]})" for o in orgs])
+    org_id = [o['id'] for o in orgs if f"{o['name']} ({o['id'][:8]})" == selected_org][0]
+    st.markdown(f"**Modules for {selected_org}**")
+    for module_name, plugin in PLUGINS.items():
+        enabled = module_name in get_enabled_modules(org_id)
+        if st.checkbox(f"{plugin['icon']} {plugin['name']}", value=enabled, key=f"mod_{org_id}_{module_name}"):
+            if not enabled:
+                enable_module_for_org(org_id, module_name)
+                st.success(f"Enabled {plugin['name']}")
+                st.rerun()
+        else:
+            if enabled:
+                disable_module_for_org(org_id, module_name)
+                st.success(f"Disabled {plugin['name']}")
+                st.rerun()
+
+# ==================== DASHBOARD & LOGIN ====================
+def luxury_dashboard():
+    st.markdown(f"""
+    <div style="text-align: center; padding: 2rem 0;">
+        <h1 style="font-size: 3rem;">🤖 ARAI Africa</h1>
+        <p style="font-size: 1.2rem; color: #2c5f82;">{t('welcome')}</p>
+        <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics | Operations Management</p>
+        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Mauritius | Serving the Indian Ocean & Pan‑Africa</p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.warning(t('legal_disclaimer'))
+    receipts = load_receipts()
+    transactions = load_transactions()
+    total = sum(r['total_amount'] for r in receipts)
+    pending = get_pending_tasks()
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.metric(f"📄 {t('receipts')}", len(receipts), help="Total uploaded receipts")
+    with col2:
+        st.metric(f"💰 {t('total_value')}", format_currency(total, st.session_state.display_currency))
+    with col3:
+        st.metric(f"🔄 {t('transactions')}", len(transactions))
+    with col4:
+        st.metric(f"⏳ {t('pending_tasks')}", len(pending))
+    st.markdown("---")
+    col1, col2 = st.columns(2)
+    with col1:
+        st.markdown(f"### 🔍 {t('recent_receipts')}")
+        if receipts:
+            df = pd.DataFrame(receipts[:5])
+            st.dataframe(df[['merchant', 'total_amount', 'receipt_date']], use_container_width=True)
+        else:
+            st.info(t('no_receipts'))
+    with col2:
+        st.markdown(f"### ⚠️ {t('aml_alerts')}")
+        alerts = aml_monitoring(transactions)
+        if alerts:
+            for a in alerts[:3]:
+                st.warning(a['message'])
+        else:
+            st.success(t('no_active_alerts'))
+    st.markdown("---")
+    st.markdown(f"### 🚀 {t('quick_actions')}")
+    quick_cols = st.columns(5)
+    with quick_cols[0]:
+        if st.button(f"📸 {t('scan_receipt')}", use_container_width=True):
+            st.session_state.active_module = "ocr"
+            st.rerun()
+    with quick_cols[1]:
+        if st.button(f"📁 {t('batch_import')}", use_container_width=True):
+            st.session_state.active_module = "batch"
+            st.rerun()
+    with quick_cols[2]:
+        if st.button(f"🔍 {t('run_audit')}", use_container_width=True):
+            st.session_state.active_module = "audit"
+            st.rerun()
+    with quick_cols[3]:
+        if st.button(f"📋 {t('workflows')}", use_container_width=True):
+            st.session_state.active_module = "workflows"
+            st.rerun()
+    with quick_cols[4]:
+        if st.button(f"📊 {t('sales_monitor')}", use_container_width=True):
+            st.session_state.active_module = "sales_monitor"
+            st.rerun()
+
+def luxury_login():
+    st.markdown(f"""
+    <div style="text-align: center; padding: 3rem 0;">
+        <h1 style="font-size: 4rem;">🤖 ARAI Africa</h1>
+        <p style="font-size: 1.5rem; color: #2c5f82;">{t('welcome')}</p>
+        <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics</p>
+        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Mauritius | Serving the Indian Ocean & Pan‑Africa</p>
+    </div>
+    """, unsafe_allow_html=True)
+    col1, col2, col3 = st.columns([1, 2, 1])
+    with col2:
+        st.warning(t('legal_disclaimer'))
+        
+        tab1, tab2 = st.tabs(["🔐 Sign In", "📝 Create Account"])
+        
+        with tab1:
+            st.markdown("### Sign In")
+            email = st.text_input(t('email'), key="login_email")
+            password = st.text_input(t('password'), type="password", key="login_password")
+            with st.expander(t('view_terms')):
+                terms_of_service()
+            with st.expander(t('view_privacy')):
+                privacy_policy()
+            
+            if st.button(t('sign_in'), use_container_width=True, key="login_button"):
+                if email == "admin@arai.africa" and password == "admin123":
+                    st.session_state.user = {'email': email, 'name': 'Admin', 'org_id': 'default_org'}
+                    st.session_state.user_role = 'admin'
+                    with get_db() as conn:
+                        user = conn.execute('SELECT consent_given FROM users WHERE email = ?', (email,)).fetchone()
+                        if user and user['consent_given']:
+                            st.rerun()
+                        else:
+                            st.session_state.consent_needed = True
+                            st.rerun()
+                else:
+                    with get_db() as conn:
+                        user = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
+                        if user and user['password_hash'] == hash_password(password):
+                            st.session_state.user = {'email': user['email'], 'name': user['name'], 'org_id': user['org_id']}
+                            st.session_state.user_role = user['role']
+                            if user['consent_given']:
+                                st.rerun()
+                            else:
+                                st.session_state.consent_needed = True
+                                st.rerun()
+                        else:
+                            st.error("Invalid email or password")
+        
+        with tab2:
+            st.markdown("### Create New Account")
+            org_name = st.text_input("Organization Name", key="reg_org")
+            reg_name = st.text_input("Your Full Name", key="reg_name")
+            reg_email = st.text_input(t('email'), key="reg_email")
+            reg_password = st.text_input(t('password'), type="password", key="reg_password")
+            reg_confirm = st.text_input("Confirm Password", type="password", key="reg_confirm")
+            with st.expander(t('view_terms')):
+                terms_of_service()
+            with st.expander(t('view_privacy')):
+                privacy_policy()
+            
+            if st.button("Send Verification Code", use_container_width=True, key="send_code"):
+                if reg_password != reg_confirm:
+                    st.error("Passwords do not match.")
+                elif not org_name or not reg_name or not reg_email:
+                    st.error("All fields are required.")
+                else:
+                    success, msg, code = register_user_with_verification(org_name, reg_email, reg_name, reg_password)
+                    if success:
+                        st.session_state.pending_verification_email = reg_email
+                        st.session_state.pending_verification_code_expected = code
+                        st.success(msg)
+                    else:
+                        st.error(msg)
+            
+            if 'pending_verification_email' in st.session_state:
+                st.markdown("### Verify Your Email")
+                entered_code = st.text_input("Enter the 6-digit code sent to your email", key="verify_code")
+                if st.button("Verify & Activate Account", key="verify_button"):
+                    success, msg = verify_and_create_user(st.session_state.pending_verification_email, entered_code)
+                    if success:
+                        st.success(msg)
+                        del st.session_state.pending_verification_email
+                        del st.session_state.pending_verification_code_expected
+                        st.info("You can now log in with your email and password.")
+                        st.rerun()
+                    else:
+                        st.error(msg)
+        
+        st.markdown("---")
+        st.caption("Demo: admin@arai.africa / admin123")
+
+# ==================== SIDEBAR (DYNAMIC) ====================
+def luxury_sidebar():
+    with st.sidebar:
+        st.markdown("""
+        <div style="text-align: center; padding: 1rem 0;">
+            <h2 style="margin:0; color:#1e2a3e;">🤖 ARAI</h2>
+            <p style="color: #2c5f82; margin:0; font-size:0.8rem;">Africa</p>
+        </div>
+        """, unsafe_allow_html=True)
+        st.caption(f"👤 {st.session_state.user['email']}")
+        st.caption(f"🔑 {t('role')}: {st.session_state.user_role.title()}")
+        st.markdown("---")
+        dark_mode = st.toggle(f"🌙 {t('dark_mode')}", value=st.session_state.get('dark_mode', False))
+        if dark_mode != st.session_state.get('dark_mode', False):
+            st.session_state.dark_mode = dark_mode
+            st.rerun()
+        lang_sel = st.selectbox(f"🌐 {t('language')}", 
+                                ['en', 'fr', 'pt', 'sw', 'ar'],
+                                format_func=lambda x: {'en':'English', 'fr':'Français', 'pt':'Português', 'sw':'Kiswahili', 'ar':'العربية'}[x],
+                                index=['en','fr','pt','sw','ar'].index(st.session_state.get('language','en')))
+        if lang_sel != st.session_state.get('language', 'en'):
+            st.session_state.language = lang_sel
+            with get_db() as conn:
+                conn.execute('UPDATE users SET language = ? WHERE email = ?', (lang_sel, st.session_state.user['email']))
+                conn.commit()
+            st.rerun()
+        st.caption(f"{t('current_language')}: {lang_sel.upper()}")
+        st.markdown("---")
+        
+        # Core modules (always shown)
+        core_modules = [
+            ("🏠", "dashboard", t('dashboard')),
+            ("📸", "ocr", t('receipt_ocr')),
+            ("📁", "batch", t('batch_import')),
+            ("🔍", "similarity", t('similarity')),
+            ("🎯", "predictive", t('predictive')),
+            ("📋", "workflows", t('workflows')),
+            ("🔌", "integrations", t('integrations')),
+            ("📱", "mobile", t('mobile_money')),
+            ("💳", "gateways", t('gateways')),
+            ("👛", "multiwallet", t('multi_wallet')),
+            ("📊", "tax", t('tax_intel')),
+            ("🕵️", "audit", t('continuous_audit')),
+            ("📋", "aml", t('aml_cft')),
+            ("🏛️", "regulatory", t('regulatory')),
+            ("📚", "compliance", t('compliance_kb')),
+            ("🪙", "crypto", t('crypto')),
+            ("📊", "graph", t('graph_fraud')),
+            ("🔎", "search", t('compliance_search')),
+            ("📄", "xml", t('xml_export')),
+            ("📎", "docs", t('documents')),
+            ("👥", "activity", t('user_activity')),
+            ("⚙️", "settings", t('settings')),
+            ("ℹ️", "help", t('help')),
+            ("⚖️", "terms", t('terms_of_service')),
+            ("🔒", "privacy", t('privacy_policy')),
+            ("📜", "acceptable_use", "Acceptable Use"),
+            ("📄", "dpa", "Data Processing Agreement (DPA)"),
+        ]
+        
+        # Add plugin modules if enabled for this organisation
+        org_id = current_org_id()
+        enabled_modules = get_enabled_modules(org_id) if org_id else []
+        for module_name in enabled_modules:
+            if module_name in PLUGINS:
+                plugin = PLUGINS[module_name]
+                core_modules.append((plugin["icon"], module_name, plugin["name"]))
+        
+        # Render sidebar buttons
+        for icon, mod_id, label in core_modules:
+            if st.button(f"{icon} {label}", use_container_width=True, key=f"menu_{mod_id}"):
+                st.session_state.active_module = mod_id
+                st.rerun()
+        
+        st.markdown("---")
+        receipts = load_receipts()
+        st.metric(t('receipts'), len(receipts))
+        total_spent = sum(r.get('total_amount', 0) for r in receipts)
+        st.metric(t('total_spent'), format_currency(total_spent, st.session_state.display_currency))
+        st.metric(t('transactions'), len(load_transactions()))
+
+# ==================== EMAIL VERIFICATION HELPERS ====================
+import random
+
+def generate_verification_code():
+    return str(random.randint(100000, 999999))
+
+def send_verification_email(email, code):
+    subject = "Verify your ARAI Africa account"
+    body = f"Your verification code is: {code}\n\nEnter this code in the app to complete your registration. The code expires in 10 minutes."
+    return send_email_report(email, subject, body)
+
+def register_user_with_verification(org_name, email, name, password):
+    valid, msg = validate_password(password)
+    if not valid:
+        return False, msg, None
+    with get_db() as conn:
+        existing = conn.execute('SELECT id FROM users WHERE email = ?', (email,)).fetchone()
+        if existing:
+            return False, "Email already registered. Please log in.", None
+        conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
+        code = generate_verification_code()
+        expiry = (datetime.now() + timedelta(minutes=10)).isoformat()
+        conn.execute('''INSERT INTO pending_users (email, org_name, name, password_hash, verification_code, code_expiry, created_at)
+                        VALUES (?,?,?,?,?,?,?)''',
+                     (email, sanitise(org_name), sanitise(name), hash_password(password), code, expiry, datetime.now().isoformat()))
+        conn.commit()
+    if send_verification_email(email, code):
+        return True, "Verification code sent to your email. Please enter it below.", code
+    else:
+        return False, "Failed to send verification email. Check SMTP settings.", None
+
+def verify_and_create_user(email, code):
+    with get_db() as conn:
+        pending = conn.execute('SELECT * FROM pending_users WHERE email = ? AND verification_code = ?', (email, code)).fetchone()
+        if not pending:
+            return False, "Invalid verification code."
+        if datetime.now() > datetime.fromisoformat(pending['code_expiry']):
+            conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
+            return False, "Verification code expired. Please register again."
+        org_id = str(uuid.uuid4())
+        conn.execute('INSERT INTO organizations (id, name, created_at) VALUES (?,?,?)',
+                     (org_id, pending['org_name'], datetime.now().isoformat()))
+        user_id = str(uuid.uuid4())
+        conn.execute('''INSERT INTO users (id, email, name, password_hash, role, org_id, created_at)
+                        VALUES (?,?,?,?,?,?,?)''',
+                     (user_id, email, pending['name'], pending['password_hash'], 'admin', org_id, datetime.now().isoformat()))
+        conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
+        conn.commit()
+        return True, "Account verified. You can now log in."
+
+# ==================== AUTHENTICATION ====================
+def hash_password(pw):
+    return hashlib.sha256(pw.encode()).hexdigest()
+
+def create_default_org_and_user():
+    with get_db() as conn:
+        org = conn.execute('SELECT id FROM organizations LIMIT 1').fetchone()
+        if not org:
+            org_id = str(uuid.uuid4())
+            conn.execute('INSERT INTO organizations (id, name, created_at) VALUES (?,?,?)',
+                         (org_id, "Default Organization", datetime.now().isoformat()))
+            user_id = str(uuid.uuid4())
+            conn.execute('INSERT INTO users (id, email, name, password_hash, role, org_id, created_at) VALUES (?,?,?,?,?,?,?)',
+                         (user_id, "admin@arai.africa", "Admin", hash_password("admin123"), "admin", org_id, datetime.now().isoformat()))
+            conn.commit()
+
+# ==================== LEGAL PAGES (same as before) ====================
 def terms_of_service():
     st.markdown(f"## {t('terms_of_service')}")
     st.markdown("""
@@ -2093,306 +2422,27 @@ def dpa():
     To sign this DPA, contact legal@arai.africa.
     """)
 
-# ==================== EMAIL VERIFICATION HELPERS ====================
-import random
-
-def generate_verification_code():
-    return str(random.randint(100000, 999999))
-
-def send_verification_email(email, code):
-    subject = "Verify your ARAI Africa account"
-    body = f"Your verification code is: {code}\n\nEnter this code in the app to complete your registration. The code expires in 10 minutes."
-    return send_email_report(email, subject, body)
-
-def register_user_with_verification(org_name, email, name, password):
-    valid, msg = validate_password(password)
-    if not valid:
-        return False, msg, None
+# ==================== PLUGIN HELPERS ====================
+def enable_module_for_org(org_id, module_name):
     with get_db() as conn:
-        existing = conn.execute('SELECT id FROM users WHERE email = ?', (email,)).fetchone()
-        if existing:
-            return False, "Email already registered. Please log in.", None
-        conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
-        code = generate_verification_code()
-        expiry = (datetime.now() + timedelta(minutes=10)).isoformat()
-        conn.execute('''INSERT INTO pending_users (email, org_name, name, password_hash, verification_code, code_expiry, created_at)
-                        VALUES (?,?,?,?,?,?,?)''',
-                     (email, sanitise(org_name), sanitise(name), hash_password(password), code, expiry, datetime.now().isoformat()))
-        conn.commit()
-    if send_verification_email(email, code):
-        return True, "Verification code sent to your email. Please enter it below.", code
-    else:
-        return False, "Failed to send verification email. Check SMTP settings.", None
-
-def verify_and_create_user(email, code):
-    with get_db() as conn:
-        pending = conn.execute('SELECT * FROM pending_users WHERE email = ? AND verification_code = ?', (email, code)).fetchone()
-        if not pending:
-            return False, "Invalid verification code."
-        if datetime.now() > datetime.fromisoformat(pending['code_expiry']):
-            conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
-            return False, "Verification code expired. Please register again."
-        org_id = str(uuid.uuid4())
-        conn.execute('INSERT INTO organizations (id, name, created_at) VALUES (?,?,?)',
-                     (org_id, pending['org_name'], datetime.now().isoformat()))
-        user_id = str(uuid.uuid4())
-        conn.execute('''INSERT INTO users (id, email, name, password_hash, role, org_id, created_at)
-                        VALUES (?,?,?,?,?,?,?)''',
-                     (user_id, email, pending['name'], pending['password_hash'], 'admin', org_id, datetime.now().isoformat()))
-        conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
-        conn.commit()
-        return True, "Account verified. You can now log in."
-
-# ==================== DASHBOARD & LOGIN ====================
-def luxury_dashboard():
-    st.markdown(f"""
-    <div style="text-align: center; padding: 2rem 0;">
-        <h1 style="font-size: 3rem;">🤖 ARAI Africa</h1>
-        <p style="font-size: 1.2rem; color: #2c5f82;">{t('welcome')}</p>
-        <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics | Operations Management</p>
-        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Mauritius | Serving the Indian Ocean & Pan‑Africa</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.warning(t('legal_disclaimer'))
-    receipts = load_receipts()
-    transactions = load_transactions()
-    total = sum(r['total_amount'] for r in receipts)
-    pending = get_pending_tasks()
-    col1, col2, col3, col4 = st.columns(4)
-    with col1:
-        st.metric(f"📄 {t('receipts')}", len(receipts), help="Total uploaded receipts")
-    with col2:
-        st.metric(f"💰 {t('total_value')}", format_currency(total, st.session_state.display_currency))
-    with col3:
-        st.metric(f"🔄 {t('transactions')}", len(transactions))
-    with col4:
-        st.metric(f"⏳ {t('pending_tasks')}", len(pending))
-    st.markdown("---")
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown(f"### 🔍 {t('recent_receipts')}")
-        if receipts:
-            df = pd.DataFrame(receipts[:5])
-            st.dataframe(df[['merchant', 'total_amount', 'receipt_date']], use_container_width=True)
-        else:
-            st.info(t('no_receipts'))
-    with col2:
-        st.markdown(f"### ⚠️ {t('aml_alerts')}")
-        alerts = aml_monitoring(transactions)
-        if alerts:
-            for a in alerts[:3]:
-                st.warning(a['message'])
-        else:
-            st.success(t('no_active_alerts'))
-    st.markdown("---")
-    st.markdown(f"### 🚀 {t('quick_actions')}")
-    quick_cols = st.columns(5)
-    with quick_cols[0]:
-        if st.button(f"📸 {t('scan_receipt')}", use_container_width=True):
-            st.session_state.active_module = "ocr"
-            st.rerun()
-    with quick_cols[1]:
-        if st.button(f"📁 {t('batch_import')}", use_container_width=True):
-            st.session_state.active_module = "batch"
-            st.rerun()
-    with quick_cols[2]:
-        if st.button(f"🔍 {t('run_audit')}", use_container_width=True):
-            st.session_state.active_module = "audit"
-            st.rerun()
-    with quick_cols[3]:
-        if st.button(f"📋 {t('workflows')}", use_container_width=True):
-            st.session_state.active_module = "workflows"
-            st.rerun()
-    with quick_cols[4]:
-        if st.button(f"📊 {t('sales_monitor')}", use_container_width=True):
-            st.session_state.active_module = "sales_monitor"
-            st.rerun()
-
-def luxury_login():
-    st.markdown(f"""
-    <div style="text-align: center; padding: 3rem 0;">
-        <h1 style="font-size: 4rem;">🤖 ARAI Africa</h1>
-        <p style="font-size: 1.5rem; color: #2c5f82;">{t('welcome')}</p>
-        <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics</p>
-        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Mauritius | Serving the Indian Ocean & Pan‑Africa</p>
-    </div>
-    """, unsafe_allow_html=True)
-    col1, col2, col3 = st.columns([1, 2, 1])
-    with col2:
-        st.warning(t('legal_disclaimer'))
-        
-        tab1, tab2 = st.tabs(["🔐 Sign In", "📝 Create Account"])
-        
-        with tab1:
-            st.markdown("### Sign In")
-            email = st.text_input(t('email'), key="login_email")
-            password = st.text_input(t('password'), type="password", key="login_password")
-            with st.expander(t('view_terms')):
-                terms_of_service()
-            with st.expander(t('view_privacy')):
-                privacy_policy()
-            
-            if st.button(t('sign_in'), use_container_width=True, key="login_button"):
-                if email == "admin@arai.africa" and password == "admin123":
-                    st.session_state.user = {'email': email, 'name': 'Admin', 'org_id': 'default_org'}
-                    st.session_state.user_role = 'admin'
-                    with get_db() as conn:
-                        user = conn.execute('SELECT consent_given FROM users WHERE email = ?', (email,)).fetchone()
-                        if user and user['consent_given']:
-                            st.rerun()
-                        else:
-                            st.session_state.consent_needed = True
-                            st.rerun()
-                else:
-                    with get_db() as conn:
-                        user = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
-                        if user and user['password_hash'] == hash_password(password):
-                            st.session_state.user = {'email': user['email'], 'name': user['name'], 'org_id': user['org_id']}
-                            st.session_state.user_role = user['role']
-                            if user['consent_given']:
-                                st.rerun()
-                            else:
-                                st.session_state.consent_needed = True
-                                st.rerun()
-                        else:
-                            st.error("Invalid email or password")
-        
-        with tab2:
-            st.markdown("### Create New Account")
-            org_name = st.text_input("Organization Name", key="reg_org")
-            reg_name = st.text_input("Your Full Name", key="reg_name")
-            reg_email = st.text_input(t('email'), key="reg_email")
-            reg_password = st.text_input(t('password'), type="password", key="reg_password")
-            reg_confirm = st.text_input("Confirm Password", type="password", key="reg_confirm")
-            with st.expander(t('view_terms')):
-                terms_of_service()
-            with st.expander(t('view_privacy')):
-                privacy_policy()
-            
-            if st.button("Send Verification Code", use_container_width=True, key="send_code"):
-                if reg_password != reg_confirm:
-                    st.error("Passwords do not match.")
-                elif not org_name or not reg_name or not reg_email:
-                    st.error("All fields are required.")
-                else:
-                    success, msg, code = register_user_with_verification(org_name, reg_email, reg_name, reg_password)
-                    if success:
-                        st.session_state.pending_verification_email = reg_email
-                        st.session_state.pending_verification_code_expected = code
-                        st.success(msg)
-                    else:
-                        st.error(msg)
-            
-            if 'pending_verification_email' in st.session_state:
-                st.markdown("### Verify Your Email")
-                entered_code = st.text_input("Enter the 6-digit code sent to your email", key="verify_code")
-                if st.button("Verify & Activate Account", key="verify_button"):
-                    success, msg = verify_and_create_user(st.session_state.pending_verification_email, entered_code)
-                    if success:
-                        st.success(msg)
-                        del st.session_state.pending_verification_email
-                        del st.session_state.pending_verification_code_expected
-                        st.info("You can now log in with your email and password.")
-                        st.rerun()
-                    else:
-                        st.error(msg)
-        
-        st.markdown("---")
-        st.caption("Demo: admin@arai.africa / admin123")
-
-# ==================== SIDEBAR ====================
-def luxury_sidebar():
-    with st.sidebar:
-        st.markdown("""
-        <div style="text-align: center; padding: 1rem 0;">
-            <h2 style="margin:0; color:#1e2a3e;">🤖 ARAI</h2>
-            <p style="color: #2c5f82; margin:0; font-size:0.8rem;">Africa</p>
-        </div>
-        """, unsafe_allow_html=True)
-        st.caption(f"👤 {st.session_state.user['email']}")
-        st.caption(f"🔑 {t('role')}: {st.session_state.user_role.title()}")
-        st.markdown("---")
-        dark_mode = st.toggle(f"🌙 {t('dark_mode')}", value=st.session_state.get('dark_mode', False))
-        if dark_mode != st.session_state.get('dark_mode', False):
-            st.session_state.dark_mode = dark_mode
-            st.rerun()
-        lang_sel = st.selectbox(f"🌐 {t('language')}", 
-                                ['en', 'fr', 'pt', 'sw', 'ar'],
-                                format_func=lambda x: {'en':'English', 'fr':'Français', 'pt':'Português', 'sw':'Kiswahili', 'ar':'العربية'}[x],
-                                index=['en','fr','pt','sw','ar'].index(st.session_state.get('language','en')))
-        if lang_sel != st.session_state.get('language', 'en'):
-            st.session_state.language = lang_sel
-            with get_db() as conn:
-                conn.execute('UPDATE users SET language = ? WHERE email = ?', (lang_sel, st.session_state.user['email']))
-                conn.commit()
-            st.rerun()
-        st.caption(f"{t('current_language')}: {lang_sel.upper()}")
-        st.markdown("---")
-        modules = [
-            ("🏠", "dashboard", t('dashboard')),
-            ("📸", "ocr", t('receipt_ocr')),
-            ("📁", "batch", t('batch_import')),
-            ("🔍", "similarity", t('similarity')),
-            ("🎯", "predictive", t('predictive')),
-            ("📋", "workflows", t('workflows')),
-            ("🔌", "integrations", t('integrations')),
-            ("📱", "mobile", t('mobile_money')),
-            ("💳", "gateways", t('gateways')),
-            ("👛", "multiwallet", t('multi_wallet')),
-            ("📊", "tax", t('tax_intel')),
-            ("🕵️", "audit", t('continuous_audit')),
-            ("📋", "aml", t('aml_cft')),
-            ("🏛️", "regulatory", t('regulatory')),
-            ("📚", "compliance", t('compliance_kb')),
-            ("🪙", "crypto", t('crypto')),
-            ("📊", "graph", t('graph_fraud')),
-            ("🔎", "search", t('compliance_search')),
-            ("📄", "xml", t('xml_export')),
-            ("📎", "docs", t('documents')),
-            ("👥", "activity", t('user_activity')),
-            ("⚙️", "settings", t('settings')),
-            ("ℹ️", "help", t('help')),
-            ("⚖️", "terms", t('terms_of_service')),
-            ("🔒", "privacy", t('privacy_policy')),
-            ("📜", "acceptable_use", "Acceptable Use"),
-            ("📄", "dpa", "Data Processing Agreement (DPA)"),
-            ("🧪", "am_header", t('am_testing')),
-            ("📊", "sales_monitor", t('sales_monitor')),
-            ("📈", "business_dev", t('business_dev')),
-            ("🏢", "landlords", t('landlords')),
-            ("🎯", "campaign", t('flighting')),
-            ("🏗️", "capex", t('capex')),
-            ("💵", "petty_cash", t('petty_cash')),
-        ]
-        for icon, mod_id, label in modules:
-            if mod_id == "am_header":
-                st.markdown(f"### {label}")
-                continue
-            if st.button(f"{icon} {label}", use_container_width=True, key=f"menu_{mod_id}"):
-                st.session_state.active_module = mod_id
-                st.rerun()
-        st.markdown("---")
-        receipts = load_receipts()
-        st.metric(t('receipts'), len(receipts))
-        total_spent = sum(r.get('total_amount', 0) for r in receipts)
-        st.metric(t('total_spent'), format_currency(total_spent, st.session_state.display_currency))
-        st.metric(t('transactions'), len(load_transactions()))
-
-# ==================== AUTHENTICATION ====================
-def hash_password(pw):
-    return hashlib.sha256(pw.encode()).hexdigest()
-
-def create_default_org_and_user():
-    with get_db() as conn:
-        org = conn.execute('SELECT id FROM organizations LIMIT 1').fetchone()
-        if not org:
-            org_id = str(uuid.uuid4())
-            conn.execute('INSERT INTO organizations (id, name, created_at) VALUES (?,?,?)',
-                         (org_id, "Default Organization", datetime.now().isoformat()))
-            user_id = str(uuid.uuid4())
-            conn.execute('INSERT INTO users (id, email, name, password_hash, role, org_id, created_at) VALUES (?,?,?,?,?,?,?)',
-                         (user_id, "admin@arai.africa", "Admin", hash_password("admin123"), "admin", org_id, datetime.now().isoformat()))
+        row = conn.execute('SELECT id FROM client_module_config WHERE org_id=? AND module_name=?', (org_id, module_name)).fetchone()
+        if not row:
+            conn.execute('INSERT INTO client_module_config (id, org_id, module_name, enabled, created_at) VALUES (?,?,?,?,?)',
+                         (str(uuid.uuid4()), org_id, module_name, 1, datetime.now().isoformat()))
             conn.commit()
+        else:
+            conn.execute('UPDATE client_module_config SET enabled=1 WHERE id=?', (row['id'],))
+            conn.commit()
+
+def disable_module_for_org(org_id, module_name):
+    with get_db() as conn:
+        conn.execute('UPDATE client_module_config SET enabled=0 WHERE org_id=? AND module_name=?', (org_id, module_name))
+        conn.commit()
+
+def get_enabled_modules(org_id):
+    with get_db() as conn:
+        rows = conn.execute('SELECT module_name FROM client_module_config WHERE org_id=? AND enabled=1', (org_id,)).fetchall()
+        return [row['module_name'] for row in rows]
 
 # ==================== MAIN ====================
 def main():
@@ -2453,8 +2503,11 @@ def main():
     
     luxury_sidebar()
     
+    # Build module map (core + plugins)
     module_map = {
         'dashboard': luxury_dashboard,
+        'ocr': ocr_module,
+        'batch': batch_import_module,
         'similarity': similarity_module,
         'predictive': predictive_module,
         'workflows': workflows_module,
@@ -2467,16 +2520,18 @@ def main():
         'aml': aml_module,
         'regulatory': regulatory_module,
         'compliance': compliance_kb_module,
-        'ocr': ocr_module,
         'crypto': crypto_module,
         'graph': graph_fraud_module,
         'search': compliance_search_module,
-        'batch': batch_import_module,
         'xml': xml_export_module,
         'docs': documents_module,
         'activity': user_activity_module,
         'settings': settings_module,
         'help': help_module,
+        'terms': terms_of_service,
+        'privacy': privacy_policy,
+        'acceptable_use': acceptable_use,
+        'dpa': dpa,
         'fraud_prob': fraud_probability_module,
         'time_pred': time_prediction_module,
         'problem_area': problem_area_module,
@@ -2490,17 +2545,15 @@ def main():
         'capacity': capacity_planning_module,
         'industry_trend': industry_trend_module,
         'multi_bank': multi_bank_module,
-        'sales_monitor': sales_monitoring_module,
-        'business_dev': business_dev_module,
-        'landlords': landlord_payments_module,
-        'campaign': campaign_flighting_module,
-        'capex': capex_projects_module,
-        'petty_cash': petty_cash_module,
-        'terms': terms_of_service,
-        'privacy': privacy_policy,
-        'acceptable_use': acceptable_use,
-        'dpa': dpa,
     }
+    # Add enabled plugins
+    org_id = current_org_id()
+    if org_id:
+        enabled_modules = get_enabled_modules(org_id)
+        for module_name in enabled_modules:
+            if module_name in PLUGINS:
+                module_map[module_name] = PLUGINS[module_name]["render"]
+    
     active = st.session_state.get('active_module', 'dashboard')
     selected_module = module_map.get(active, luxury_dashboard)
     selected_module()
