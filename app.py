@@ -208,7 +208,7 @@ def validate_file_upload(uploaded_file, max_size_mb=5, allowed_types=None):
         return False, f"Unsupported file type. Allowed: {', '.join(allowed_types)}"
     return True, "OK"
 
-# ==================== MULTI-LANGUAGE SUPPORT (English + French, fallback) ====================
+# ==================== MULTI-LANGUAGE SUPPORT (5 languages: EN, FR, PT, SW, AR) ====================
 TRANSLATIONS = {
     'en': {
         'dashboard': 'Dashboard', 'receipts': 'Receipts', 'transactions': 'Transactions', 'wallets': 'Wallets',
@@ -259,7 +259,8 @@ TRANSLATIONS = {
         'i_agree': 'I have read and agree to the Terms of Service and Privacy Policy.',
         'continue': 'Continue',
         'view_terms': 'View Terms of Service',
-        'view_privacy': 'View Privacy Policy'
+        'view_privacy': 'View Privacy Policy',
+        'current_language': 'Current language'
     },
     'fr': {
         'dashboard': 'Tableau de bord', 'receipts': 'Reçus', 'transactions': 'Transactions', 'wallets': 'Portefeuilles',
@@ -304,7 +305,139 @@ TRANSLATIONS = {
         'delete_button': 'Supprimer mon compte et mes données', 'data_deleted': 'Données supprimées. Vous serez déconnecté.',
         'consent_required': 'Vous devez accepter les conditions d\'utilisation et la politique de confidentialité pour utiliser ARAI Africa.',
         'i_agree': 'J\'ai lu et j\'accepte les conditions d\'utilisation et la politique de confidentialité.',
-        'continue': 'Continuer', 'view_terms': 'Voir les conditions d\'utilisation', 'view_privacy': 'Voir la politique de confidentialité'
+        'continue': 'Continuer', 'view_terms': 'Voir les conditions d\'utilisation', 'view_privacy': 'Voir la politique de confidentialité',
+        'current_language': 'Langue actuelle'
+    },
+    'pt': {
+        'dashboard': 'Painel', 'receipts': 'Recibos', 'transactions': 'Transações', 'wallets': 'Carteiras',
+        'total_value': 'Valor total', 'pending_tasks': 'Tarefas pendentes', 'sign_in': 'Entrar', 'email': 'E-mail',
+        'password': 'Senha', 'totp_code': 'Código autenticador', 'submit': 'Enviar', 'welcome': 'Bem-vindo ao ARAI Africa',
+        'save': 'Salvar', 'cancel': 'Cancelar', 'delete': 'Excluir', 'search': 'Pesquisar', 'export': 'Exportar',
+        'filter': 'Filtrar', 'clear': 'Limpar', 'confirm_delete': 'Tem certeza que deseja excluir?', 'required': 'Este campo é obrigatório',
+        'invalid_date': 'Formato de data inválido', 'invalid_amount': 'O valor deve ser um número positivo', 'auto_saved': 'Rascunho salvo automaticamente',
+        'tour_next': 'Próximo', 'tour_prev': 'Anterior', 'tour_finish': 'Concluir',
+        'tour_step1': 'Bem-vindo ao ARAI Africa! Este é o seu painel.', 'tour_step2': 'Use a barra lateral para navegar entre os módulos.',
+        'tour_step3': 'Passe o mouse sobre os ícones ? para obter ajuda.', 'tour_step4': 'Pressione Ctrl+S para salvar formulários, Ctrl+F para pesquisar em tabelas.',
+        'receipt_ocr': 'OCR de recibos', 'batch_import': 'Importação em lote', 'similarity': 'Pontuação de similaridade',
+        'predictive': 'Correspondência preditiva', 'workflows': 'Fluxos de trabalho', 'integrations': 'Integrações',
+        'mobile_money': 'Mobile Money', 'gateways': 'Gateways', 'multi_wallet': 'Multi-carteira', 'tax_intel': 'Inteligência fiscal',
+        'continuous_audit': 'Auditoria contínua', 'aml_cft': 'BCA/FT', 'regulatory': 'Regulatório', 'compliance_kb': 'Base de conformidade',
+        'crypto': 'Cripto', 'graph_fraud': 'Fraude em grafo', 'compliance_search': 'Pesquisa de conformidade', 'xml_export': 'Exportação XML',
+        'documents': 'Documentos', 'user_activity': 'Atividade do usuário', 'settings': 'Configurações', 'help': 'Ajuda',
+        'fraud_prob': 'Probabilidade de fraude', 'time_pred': 'Duração da auditoria', 'problem_area': 'Áreas problemáticas',
+        'resource': 'Alocação de recursos', 'churn': 'Rotatividade de clientes', 'controls': 'Monitoramento de controles',
+        'audit_program': 'Programa de auditoria', 'cross_client': 'Entre clientes', 'tax_dispute': 'Disputa fiscal',
+        'staff_retention': 'Retenção de funcionários', 'capacity': 'Planejamento de capacidade', 'industry_trend': 'Tendência do setor',
+        'multi_bank': 'Parser multi-bancos', 'am_testing': '🧪 Teste AM', 'sales_monitor': 'Monitoramento de vendas',
+        'business_dev': 'Desenvolvimento de negócios', 'landlords': 'Pagamentos a senhorios', 'flighting': 'Planejamento de campanhas',
+        'capex': 'Projetos CAPEX', 'petty_cash': 'Caixa pequena', 'run_audit': 'Executar auditoria', 'scan_receipt': 'Digitalizar recibo',
+        'quick_actions': 'Ações rápidas', 'recent_receipts': 'Recibos recentes', 'aml_alerts': 'Alertas BCA', 'no_active_alerts': 'Sem alertas ativos',
+        'total_spent': 'Total gasto', 'role': 'Função', 'dark_mode': 'Modo escuro', 'language': 'Idioma',
+        'record_sale': 'Registrar venda', 'add_sales_activity': 'Adicionar atividade de venda', 'sales_person': 'Vendedor',
+        'amount': 'Valor', 'client_name': 'Nome do cliente', 'product_service': 'Produto/Serviço', 'date': 'Data',
+        'notes': 'Observações', 'performance_by_sales_person': 'Desempenho por vendedor', 'kpi_name': 'Nome do KPI',
+        'target': 'Meta', 'achieved': 'Alcançado', 'quarter': 'Trimestre', 'save_kpi': 'Salvar KPI',
+        'add_landlord': 'Adicionar senhorio', 'landlord_name': 'Nome do senhorio', 'property_name': 'Nome da propriedade',
+        'monthly_rent': 'Aluguel mensal', 'due_day': 'Dia de vencimento', 'record_payment': 'Registrar pagamento',
+        'amount_paid': 'Valor pago', 'reference': 'Referência', 'project_name': 'Nome do projeto', 'client': 'Cliente',
+        'billboard_size': 'Tamanho do outdoor', 'site': 'Local', 'due_date': 'Data de vencimento', 'status': 'Status',
+        'created_by': 'Criado por', 'add_project': 'Adicionar projeto de campanha', 'upcoming_projects': 'Próximos projetos',
+        'project_calendar': 'Calendário de projetos', 'teams_integration': 'Integração Microsoft Teams',
+        'teams_webhook_url': 'URL do webhook Teams', 'send_to_teams': 'Enviar para Teams', 'campaign_flighting': 'Planejamento de campanhas',
+        'legal_disclaimer': '⚠️ **Aviso legal:** ARAI Africa fornece apenas ferramentas analíticas. Não constitui aconselhamento jurídico, financeiro ou de auditoria. Os usuários são os únicos responsáveis pela conformidade com todas as leis aplicáveis. Consulte nossos Termos de Serviço e Política de Privacidade.',
+        'terms_of_service': 'Termos de Serviço', 'privacy_policy': 'Política de Privacidade',
+        'delete_my_data': 'Excluir meus dados', 'confirm_deletion': 'Digite \'DELETE\' para confirmar a exclusão permanente de todos os seus dados.',
+        'delete_button': 'Excluir minha conta e dados', 'data_deleted': 'Dados excluídos. Você será desconectado.',
+        'consent_required': 'Você deve concordar com os Termos de Serviço e a Política de Privacidade para usar o ARAI Africa.',
+        'i_agree': 'Eu li e concordo com os Termos de Serviço e a Política de Privacidade.',
+        'continue': 'Continuar', 'view_terms': 'Ver Termos de Serviço', 'view_privacy': 'Ver Política de Privacidade',
+        'current_language': 'Idioma atual'
+    },
+    'sw': {
+        'dashboard': 'Dashibodi', 'receipts': 'Stakiki', 'transactions': 'Miamala', 'wallets': 'Pochi',
+        'total_value': 'Jumla ya thamani', 'pending_tasks': 'Kazi zinazosubiri', 'sign_in': 'Ingia', 'email': 'Barua pepe',
+        'password': 'Nywila', 'totp_code': 'Msimbo wa uthibitishaji', 'submit': 'Wasilisha', 'welcome': 'Karibu ARAI Africa',
+        'save': 'Hifadhi', 'cancel': 'Ghairi', 'delete': 'Futa', 'search': 'Tafuta', 'export': 'Hamisha', 'filter': 'Chuja',
+        'clear': 'Futa', 'confirm_delete': 'Una hakika unataka kufuta?', 'required': 'Sehemu hii inahitajika',
+        'invalid_date': 'Tarehe si sahihi', 'invalid_amount': 'Kiasi lazima kiwe nambari chanya', 'auto_saved': 'Rasimu imehifadhiwa kiotomatiki',
+        'tour_next': 'Inayofuata', 'tour_prev': 'Iliyopita', 'tour_finish': 'Maliza',
+        'tour_step1': 'Karibu ARAI Africa! Hii ni dashibodi yako.', 'tour_step2': 'Tumia upau wa pembeni kuvinjari moduli.',
+        'tour_step3': 'Weka kielekezi kwenye alama ? kwa usaidizi.', 'tour_step4': 'Bonyeza Ctrl+S kuhifadhi fomu, Ctrl+F kutafuta kwenye majedwali.',
+        'receipt_ocr': 'Kusoma stakiki', 'batch_import': 'Uagizaji wa kundi', 'similarity': 'Alama ya kufanana',
+        'predictive': 'Ulinganifu wa utabiri', 'workflows': 'Mtiririko wa kazi', 'integrations': 'Ushirikiano',
+        'mobile_money': 'Pesa za simu', 'gateways': 'Lango', 'multi_wallet': 'Pochi nyingi', 'tax_intel': 'Upelelezi wa kodi',
+        'continuous_audit': 'Ukaguzi unaoendelea', 'aml_cft': 'UKTK/UFP', 'regulatory': 'Udhibiti', 'compliance_kb': 'Msingi wa utiifu',
+        'crypto': 'Sarafu za kidijitali', 'graph_fraud': 'Ulaghai wa grafu', 'compliance_search': 'Utafutaji wa utiifu', 'xml_export': 'Uhamisho wa XML',
+        'documents': 'Nyaraka', 'user_activity': 'Shughuli za mtumiaji', 'settings': 'Mipangilio', 'help': 'Msaada',
+        'fraud_prob': 'Uwezekano wa ulaghai', 'time_pred': 'Muda wa ukaguzi', 'problem_area': 'Maeneo yenye matatizo',
+        'resource': 'Ugawaji wa rasilimali', 'churn': 'Kukata kwa mteja', 'controls': 'Ufuatiliaji wa udhibiti', 'audit_program': 'Mpango wa ukaguzi',
+        'cross_client': 'Miongoni mwa wateja', 'tax_dispute': 'Mabishano ya kodi', 'staff_retention': 'Kuhifadhi wafanyakazi', 'capacity': 'Mpango wa uwezo',
+        'industry_trend': 'Mwelekeo wa sekta', 'multi_bank': 'Kichanganuzi cha benki nyingi', 'am_testing': '🧪 Majaribio ya AM', 'sales_monitor': 'Ufuatiliaji wa mauzo',
+        'business_dev': 'Maendeleo ya biashara', 'landlords': 'Malipo ya wamiliki wa nyumba', 'flighting': 'Mipango ya kampeni',
+        'capex': 'Miradi ya CAPEX', 'petty_cash': 'Fedha ndogo', 'run_audit': 'Fanya ukaguzi', 'scan_receipt': 'Changanua stakiki',
+        'quick_actions': 'Vitendo vya haraka', 'recent_receipts': 'Stakiki za hivi karibuni', 'aml_alerts': 'Arifa za UKTK', 'no_active_alerts': 'Hakuna arifa hai',
+        'total_spent': 'Jumla iliyotumika', 'role': 'Nafasi', 'dark_mode': 'Hali ya giza', 'language': 'Lugha',
+        'record_sale': 'Rekodi mauzo', 'add_sales_activity': 'Ongeza shughuli ya mauzo', 'sales_person': 'Mfanyabiashara', 'amount': 'Kiasi',
+        'client_name': 'Jina la mteja', 'product_service': 'Bidhaa/Huduma', 'date': 'Tarehe', 'notes': 'Maelezo',
+        'performance_by_sales_person': 'Utendaji kwa mfanyabiashara', 'kpi_name': 'Jina la KPI', 'target': 'Lengo', 'achieved': 'Kufikiwa',
+        'quarter': 'Robo', 'save_kpi': 'Hifadhi KPI', 'add_landlord': 'Ongeza mmiliki wa nyumba', 'landlord_name': 'Jina la mmiliki',
+        'property_name': 'Jina la mali', 'monthly_rent': 'Kodi ya mwezi', 'due_day': 'Siku ya malipo', 'record_payment': 'Rekodi malipo',
+        'amount_paid': 'Kiasi kilicholipwa', 'reference': 'Rejea', 'project_name': 'Jina la mradi', 'client': 'Mteja',
+        'billboard_size': 'Ukubwa wa bango', 'site': 'Eneo', 'due_date': 'Tarehe ya mwisho', 'status': 'Hali',
+        'created_by': 'Imeundwa na', 'add_project': 'Ongeza mradi wa kampeni', 'upcoming_projects': 'Miradi ijayo',
+        'project_calendar': 'Kalenda ya mradi', 'teams_integration': 'Ushirikiano wa Microsoft Teams',
+        'teams_webhook_url': 'URL ya webhook ya Teams', 'send_to_teams': 'Tuma kwa Teams', 'campaign_flighting': 'Mipango ya kampeni',
+        'legal_disclaimer': '⚠️ **Kanusho la kisheria:** ARAI Africa hutoa zana za uchambuzi tu. Haijumuishi ushauri wa kisheria, kifedha, au ukaguzi. Watumiaji ndio pekee wanaohusika na kufuata sheria zote zinazotumika. Tazama Masharti yetu ya Huduma na Sera ya Faragha.',
+        'terms_of_service': 'Masharti ya Huduma', 'privacy_policy': 'Sera ya Faragha',
+        'delete_my_data': 'Futa Data Yangu', 'confirm_deletion': 'Andika \'DELETE\' kuthibitisha ufutaji wa kudumu wa data yako yote.',
+        'delete_button': 'Futa Akaunti Yangu na Data', 'data_deleted': 'Data imefutwa. Utatoka kwenye mfumo.',
+        'consent_required': 'Lazima ukubaliane na Masharti ya Huduma na Sera ya Faragha ili kutumia ARAI Africa.',
+        'i_agree': 'Nimesoma na nakubaliana na Masharti ya Huduma na Sera ya Faragha.',
+        'continue': 'Endelea', 'view_terms': 'Tazama Masharti ya Huduma', 'view_privacy': 'Tazama Sera ya Faragha',
+        'current_language': 'Lugha ya sasa'
+    },
+    'ar': {
+        'dashboard': 'لوحة القيادة', 'receipts': 'الإيصالات', 'transactions': 'المعاملات', 'wallets': 'المحافظ',
+        'total_value': 'القيمة الإجمالية', 'pending_tasks': 'المهام المعلقة', 'sign_in': 'تسجيل الدخول', 'email': 'البريد الإلكتروني',
+        'password': 'كلمة المرور', 'totp_code': 'رمز التحقق', 'submit': 'إرسال', 'welcome': 'مرحبًا بك في ARAI Africa',
+        'save': 'حفظ', 'cancel': 'إلغاء', 'delete': 'حذف', 'search': 'بحث', 'export': 'تصدير', 'filter': 'تصفية',
+        'clear': 'مسح', 'confirm_delete': 'هل أنت متأكد أنك تريد الحذف؟', 'required': 'هذا الحقل مطلوب',
+        'invalid_date': 'تنسيق تاريخ غير صالح', 'invalid_amount': 'يجب أن يكون المبلغ رقمًا موجبًا', 'auto_saved': 'تم حفظ المسودة تلقائيًا',
+        'tour_next': 'التالي', 'tour_prev': 'السابق', 'tour_finish': 'إنهاء',
+        'tour_step1': 'مرحبًا بك في ARAI Africa! هذه هي لوحة القيادة الخاصة بك.', 'tour_step2': 'استخدم الشريط الجانبي للتنقل بين الوحدات.',
+        'tour_step3': 'مرر فوق أيقونات ؟ للحصول على المساعدة.', 'tour_step4': 'اضغط Ctrl+S لحفظ النماذج، Ctrl+F للبحث في الجداول.',
+        'receipt_ocr': 'OCR الإيصالات', 'batch_import': 'استيراد دفعة', 'similarity': 'درجة التشابه',
+        'predictive': 'المطابقة التنبؤية', 'workflows': 'سير العمل', 'integrations': 'التكاملات',
+        'mobile_money': 'Mobile Money', 'gateways': 'البوابات', 'multi_wallet': 'متعدد المحافظ', 'tax_intel': 'ذكاء الضرائب',
+        'continuous_audit': 'التدقيق المستمر', 'aml_cft': 'مكافحة غسل الأموال/تمويل الإرهاب', 'regulatory': 'تنظيمي', 'compliance_kb': 'قاعدة الامتثال',
+        'crypto': 'العملات المشفرة', 'graph_fraud': 'احتيال الرسم البياني', 'compliance_search': 'بحث الامتثال', 'xml_export': 'تصدير XML',
+        'documents': 'المستندات', 'user_activity': 'نشاط المستخدم', 'settings': 'الإعدادات', 'help': 'مساعدة',
+        'fraud_prob': 'احتمالية الاحتيال', 'time_pred': 'مدة التدقيق', 'problem_area': 'المناطق الإشكالية', 'resource': 'تخصيص الموارد',
+        'churn': 'تنبؤ فقدان العملاء', 'controls': 'مراقبة الضوابط', 'audit_program': 'برنامج التدقيق', 'cross_client': 'عبر العملاء',
+        'tax_dispute': 'نزاع ضريبي', 'staff_retention': 'الاحتفاظ بالموظفين', 'capacity': 'تخطيط القدرات', 'industry_trend': 'اتجاه الصناعة',
+        'multi_bank': 'محلل البنوك المتعددة', 'am_testing': '🧪 اختبارات AM', 'sales_monitor': 'مراقبة المبيعات',
+        'business_dev': 'تطوير الأعمال', 'landlords': 'مدفوعات الملاك', 'flighting': 'تخطيط الحملات',
+        'capex': 'مشاريع CAPEX', 'petty_cash': 'الصندوق النقدي الصغير', 'run_audit': 'تشغيل التدقيق', 'scan_receipt': 'مسح الإيصال',
+        'quick_actions': 'إجراءات سريعة', 'recent_receipts': 'الإيصالات الأخيرة', 'aml_alerts': 'تنبيهات مكافحة غسل الأموال', 'no_active_alerts': 'لا توجد تنبيهات نشطة',
+        'total_spent': 'إجمالي الإنفاق', 'role': 'الدور', 'dark_mode': 'الوضع المظلم', 'language': 'اللغة',
+        'record_sale': 'تسجيل عملية بيع', 'add_sales_activity': 'إضافة نشاط مبيعات', 'sales_person': 'مندوب المبيعات', 'amount': 'المبلغ',
+        'client_name': 'اسم العميل', 'product_service': 'المنتج/الخدمة', 'date': 'التاريخ', 'notes': 'ملاحظات',
+        'performance_by_sales_person': 'الأداء حسب مندوب المبيعات', 'kpi_name': 'اسم مؤشر الأداء الرئيسي', 'target': 'الهدف', 'achieved': 'المنجز',
+        'quarter': 'الربع', 'save_kpi': 'حفظ مؤشر الأداء', 'add_landlord': 'إضافة مالك', 'landlord_name': 'اسم المالك',
+        'property_name': 'اسم العقار', 'monthly_rent': 'الإيجار الشهري', 'due_day': 'يوم الاستحقاق', 'record_payment': 'تسجيل الدفع',
+        'amount_paid': 'المبلغ المدفوع', 'reference': 'المرجع', 'project_name': 'اسم المشروع', 'client': 'العميل',
+        'billboard_size': 'حجم اللوحة الإعلانية', 'site': 'الموقع', 'due_date': 'تاريخ الاستحقاق', 'status': 'الحالة',
+        'created_by': 'تم الإنشاء بواسطة', 'add_project': 'إضافة مشروع حملة', 'upcoming_projects': 'المشاريع القادمة',
+        'project_calendar': 'تقويم المشاريع', 'teams_integration': 'تكامل Microsoft Teams',
+        'teams_webhook_url': 'رابط webhook Teams', 'send_to_teams': 'إرسال إلى Teams', 'campaign_flighting': 'تخطيط الحملات',
+        'legal_disclaimer': '⚠️ **إخلاء مسؤولية قانوني:** تقدم ARAI Africa أدوات تحليلية فقط. لا تشكل نصيحة قانونية أو مالية أو تدقيق. المستخدمون مسؤولون وحدهم عن الامتثال لجميع القوانين المعمول بها. انظر الشروط والأحكام وسياسة الخصوصية الخاصة بنا.',
+        'terms_of_service': 'الشروط والأحكام', 'privacy_policy': 'سياسة الخصوصية',
+        'delete_my_data': 'حذف بياناتي', 'confirm_deletion': 'اكتب \'DELETE\' لتأكيد الحذف الدائم لجميع بياناتك.',
+        'delete_button': 'حذف حسابي وبياناتي', 'data_deleted': 'تم حذف البيانات. سيتم تسجيل خروجك.',
+        'consent_required': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لاستخدام ARAI Africa.',
+        'i_agree': 'لقد قرأت وأوافق على الشروط والأحكام وسياسة الخصوصية.',
+        'continue': 'متابعة', 'view_terms': 'عرض الشروط والأحكام', 'view_privacy': 'عرض سياسة الخصوصية',
+        'current_language': 'اللغة الحالية'
     }
 }
 def t(key):
@@ -1024,18 +1157,18 @@ def luxury_sidebar():
         if dark_mode != st.session_state.get('dark_mode', False):
             st.session_state.dark_mode = dark_mode
             st.rerun()
+        # Language selector – 5 languages
         lang_sel = st.selectbox(f"🌐 {t('language')}", 
-                                ['en', 'fr', 'pt', 'sw', 'zu', 'af', 'es', 'ar', 'ig', 'sn'],
-                                format_func=lambda x: {'en':'English','fr':'Français','pt':'Português','sw':'Kiswahili',
-                                                       'zu':'isiZulu','af':'Afrikaans','es':'Español','ar':'العربية',
-                                                       'ig':'Igbo','sn':'chiShona'}[x],
-                                index=['en','fr','pt','sw','zu','af','es','ar','ig','sn'].index(st.session_state.language))
-        if lang_sel != st.session_state.language:
+                                ['en', 'fr', 'pt', 'sw', 'ar'],
+                                format_func=lambda x: {'en':'English', 'fr':'Français', 'pt':'Português', 'sw':'Kiswahili', 'ar':'العربية'}[x],
+                                index=['en','fr','pt','sw','ar'].index(st.session_state.get('language','en')))
+        if lang_sel != st.session_state.get('language', 'en'):
             st.session_state.language = lang_sel
             with get_db() as conn:
                 conn.execute('UPDATE users SET language = ? WHERE email = ?', (lang_sel, st.session_state.user['email']))
                 conn.commit()
             st.rerun()
+        st.caption(f"{t('current_language')}: {lang_sel.upper()}")
         st.markdown("---")
         modules = [
             ("🏠", "dashboard", t('dashboard')),
@@ -1983,7 +2116,7 @@ def settings_module():
     with tabs[2]:
         if st.button(t('send_test_email')): send_email_report(st.session_state.user['email'], "ARAI Africa Test", "This is a test report from ARAI Africa."); st.success(t('email_sent'))
     with tabs[3]:
-        lang = st.selectbox(t('language'), ['en','fr','pt','sw','zu','af','es','ar','ig','sn'], format_func=lambda x: {'en':'English','fr':'Français','pt':'Português','sw':'Kiswahili','zu':'isiZulu','af':'Afrikaans','es':'Español','ar':'العربية','ig':'Igbo','sn':'chiShona'}[x])
+        lang = st.selectbox(t('language'), ['en','fr','pt','sw','ar'], format_func=lambda x: {'en':'English','fr':'Français','pt':'Português','sw':'Kiswahili','ar':'العربية'}[x])
         if lang != st.session_state.get('language','en'):
             st.session_state.language = lang
             with get_db() as conn: conn.execute('UPDATE users SET language = ? WHERE email = ?', (lang, st.session_state.user['email'])); conn.commit()
