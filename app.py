@@ -138,7 +138,7 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS business_dev (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, quarter TEXT, kpi_name TEXT, target REAL, achieved REAL, status TEXT, last_updated TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS landlords (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT, property TEXT, monthly_rent REAL, due_day INTEGER, last_paid_date TEXT, next_due_date TEXT, active INTEGER DEFAULT 1, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS landlord_payments (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, landlord_id TEXT NOT NULL, payment_date TEXT, amount REAL, reference TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (landlord_id) REFERENCES landlords(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS operations_flights (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, flight_date TEXT, route TEXT, capacity INTEGER, bookings INTEGER, revenue REAL, notes TEXT, UNIQUE(org_id, flight_date, route))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS campaign_projects (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_name TEXT, client TEXT, billboard_size TEXT, site TEXT, due_date TEXT, status TEXT, created_by TEXT, created_at TEXT, notes TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS capex_projects (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_name TEXT, budget REAL, spent_to_date REAL, start_date TEXT, expected_end_date TEXT, actual_end_date TEXT, status TEXT, progress_percent INTEGER DEFAULT 0, notes TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS capex_expenses (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_id TEXT NOT NULL, expense_date TEXT, amount REAL, category TEXT, vendor TEXT, receipt_id TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (project_id) REFERENCES capex_projects(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_funds (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_name TEXT, initial_balance REAL, current_balance REAL, custodian TEXT, last_reconciled TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
@@ -149,6 +149,7 @@ def init_db():
     c.execute('CREATE INDEX IF NOT EXISTS idx_sales_activities_date ON sales_activities(org_id, date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_landlords_next_due ON landlords(org_id, next_due_date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_capex_projects_status ON capex_projects(org_id, status)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_campaign_due_date ON campaign_projects(org_id, due_date)')
     conn.commit()
     conn.close()
     migrate_db()
@@ -163,6 +164,10 @@ def migrate_db():
             conn.execute("ALTER TABLE users ADD COLUMN language TEXT DEFAULT 'en'")
         if 'consent_given' not in existing_cols:
             conn.execute("ALTER TABLE users ADD COLUMN consent_given INTEGER DEFAULT 0")
+        cursor2 = conn.execute("PRAGMA table_info(organizations)")
+        org_cols = [row[1] for row in cursor2.fetchall()]
+        if 'teams_webhook' not in org_cols:
+            conn.execute("ALTER TABLE organizations ADD COLUMN teams_webhook TEXT")
         conn.commit()
 
 @contextmanager
@@ -203,7 +208,7 @@ def validate_file_upload(uploaded_file, max_size_mb=5, allowed_types=None):
         return False, f"Unsupported file type. Allowed: {', '.join(allowed_types)}"
     return True, "OK"
 
-# ==================== MULTI-LANGUAGE SUPPORT ====================
+# ==================== MULTI-LANGUAGE SUPPORT (English + French, fallback) ====================
 TRANSLATIONS = {
     'en': {
         'dashboard': 'Dashboard', 'receipts': 'Receipts', 'transactions': 'Transactions', 'wallets': 'Wallets',
@@ -227,7 +232,7 @@ TRANSLATIONS = {
         'cross_client': 'Cross-Client', 'tax_dispute': 'Tax Dispute', 'staff_retention': 'Staff Retention',
         'capacity': 'Capacity Plan', 'industry_trend': 'Industry Trend', 'multi_bank': 'Multi-Bank Parser',
         'am_testing': '🧪 AM Testing', 'sales_monitor': 'Sales Monitoring', 'business_dev': 'Business Dev',
-        'landlords': 'Landlord Payments', 'flighting': 'Daily Flighting', 'capex': 'CAPEX Projects',
+        'landlords': 'Landlord Payments', 'flighting': 'Campaign Flighting', 'capex': 'CAPEX Projects',
         'petty_cash': 'Petty Cash', 'run_audit': 'Run Audit', 'scan_receipt': 'Scan Receipt',
         'quick_actions': 'Quick Actions', 'recent_receipts': 'Recent Receipts', 'aml_alerts': 'AML Alerts',
         'no_active_alerts': 'No active alerts', 'total_spent': 'Total Spent', 'role': 'Role',
@@ -238,42 +243,11 @@ TRANSLATIONS = {
         'save_kpi': 'Save KPI', 'add_landlord': 'Add Landlord', 'landlord_name': 'Landlord Name',
         'property_name': 'Property Name', 'monthly_rent': 'Monthly Rent', 'due_day': 'Due Day of Month',
         'record_payment': 'Record Payment', 'amount_paid': 'Amount Paid', 'reference': 'Reference',
-        'flight_date': 'Flight Date', 'route': 'Route', 'capacity': 'Aircraft Capacity', 'bookings': 'Bookings',
-        'revenue': 'Revenue', 'add_update_flight': 'Add/Update Flight', 'new_capex_project': 'New CAPEX Project',
-        'project_name': 'Project Name', 'total_budget': 'Total Budget', 'start_date': 'Start Date',
-        'expected_end_date': 'Expected End Date', 'create_project': 'Create Project', 'record_expense': 'Record Expense',
-        'expense_date': 'Expense Date', 'category': 'Category', 'vendor': 'Vendor', 'new_petty_cash_fund': 'New Petty Cash Fund',
-        'fund_name': 'Fund Name', 'initial_balance': 'Initial Balance', 'custodian': 'Custodian',
-        'create_fund': 'Create Fund', 'transaction_type': 'Type', 'description': 'Description',
-        'receipt_optional': 'Receipt (optional)', 'recent_transactions': 'Recent Transactions',
-        'upload_receipt': 'Upload receipt image', 'merchant': 'Merchant', 'tax': 'Tax', 'currency': 'Currency',
-        'upload_statement': 'Upload statement', 'process': 'Process', 'wallet_name': 'Wallet Name',
-        'current_balance': 'Current Balance', 'add_wallet': 'Add Wallet', 'expected': 'Expected',
-        'calculated': 'Calculated', 'discrepancy': 'Discrepancy', 'country': 'Country', 'total_revenue': 'Total Revenue',
-        'vat': 'VAT', 'corporate_tax': 'Corporate Tax', 'total_tax': 'Total Tax', 'generate_sar': 'Generate SAR Report',
-        'generate_regulatory_report': 'Generate Regulatory Report', 'compliance_question': 'Ask a compliance question',
-        'upload_document': 'Upload document (KYC/attachment)', 'associated_receipt_id': 'Associated receipt ID (optional)',
-        'upload': 'Upload', 'general': 'General', '2fa': '2FA', 'email_reports': 'Email', 'auto_categorization': 'Auto-Categorization',
-        'generate_demo_data': 'Generate Demo Data', 'display_currency': 'Display Currency', 'enable_2fa': 'Enable Two-Factor Authentication',
-        'send_test_email': 'Send Test Email', 'keyword': 'Keyword', 'add_rule': 'Add Rule',
-        'fraud_score': 'Fraud Probability Score (0-100%)', 'audit_duration_prediction': 'Audit Duration Prediction',
-        'estimated_audit_hours': 'Estimated Audit Hours', 'problem_area_prediction': 'Problem Area Prediction',
-        'resource_allocation': 'Resource Allocation Suggestion', 'client_churn_prediction': 'Client Churn Prediction',
-        'controls_monitoring': 'Continuous Controls Monitoring', 'audit_program_generation': 'Automated Audit Program Generation',
-        'cross_client_detection': 'Cross-Client Pattern Detection', 'tax_dispute_prediction': 'Tax Dispute Prediction',
-        'staff_retention_prediction': 'Staff Retention Prediction', 'capacity_planning': 'Intelligent Capacity Planning',
-        'industry_trend_prediction': 'Industry Trend Prediction', 'multi_bank_parser': 'Multi-Bank Parser (20+ African Banks)',
-        'select_bank': 'Select Bank', 'parse_statement': 'Parse Statement', 'compute_fraud_scores': 'Compute Fraud Scores',
-        'average_fraud_risk': 'Average Fraud Risk', 'forecast_staffing': 'Forecast Staffing Needs',
-        'next_month_hours': 'Next Month Hours Needed', 'staff_required': 'Staff Required', 'recommendation': 'Recommendation',
-        'no_receipts': 'No receipts yet', 'no_transactions': 'No transactions loaded', 'no_pending_tasks': 'No pending tasks',
-        'task_approved': 'Task approved', 'task_rejected': 'Task rejected', 'receipt_saved': 'Receipt saved',
-        'demo_data_added': 'Demo data added', 'email_sent': 'Sent if SMTP configured', 'rule_added': 'Rule added',
-        'parse_success': 'Parsed {count} transactions', 'import_success': 'Imported {count} transactions',
-        'record_saved': 'Record saved', 'project_created': 'Project created', 'expense_recorded': 'Expense recorded',
-        'fund_created': 'Fund created', 'transaction_recorded': 'Transaction recorded', 'landlord_added': 'Landlord added',
-        'payment_recorded': 'Payment recorded', 'flight_saved': 'Flight data saved', 'kpi_saved': 'KPI saved',
-        'sale_recorded': 'Sale recorded', 'default_team_created': 'Default sales team created',
+        'project_name': 'Project Name', 'client': 'Client', 'billboard_size': 'Billboard Size', 'site': 'Site',
+        'due_date': 'Due Date', 'status': 'Status', 'created_by': 'Created By', 'add_project': 'Add Campaign Project',
+        'upcoming_projects': 'Upcoming Projects', 'project_calendar': 'Project Calendar',
+        'teams_integration': 'Microsoft Teams Integration', 'teams_webhook_url': 'Teams Webhook URL',
+        'send_to_teams': 'Send to Teams', 'campaign_flighting': 'Campaign Flighting',
         'legal_disclaimer': '⚠️ **Legal Disclaimer:** ARAI Africa provides analytical tools only. It does not constitute legal, financial, or audit advice. Users are solely responsible for compliance with all applicable laws. See our Terms of Service and Privacy Policy.',
         'terms_of_service': 'Terms of Service',
         'privacy_policy': 'Privacy Policy',
@@ -283,12 +257,64 @@ TRANSLATIONS = {
         'data_deleted': 'Data deleted. You will be logged out.',
         'consent_required': 'You must agree to the Terms of Service and Privacy Policy to use ARAI Africa.',
         'i_agree': 'I have read and agree to the Terms of Service and Privacy Policy.',
-        'continue': 'Continue'
+        'continue': 'Continue',
+        'view_terms': 'View Terms of Service',
+        'view_privacy': 'View Privacy Policy'
     },
-    # Additional languages (fr, pt, sw, zu, af, es, ar, ig, sn) would be defined here.
-    # For brevity, only English is shown; in production include all 10.
+    'fr': {
+        'dashboard': 'Tableau de bord', 'receipts': 'Reçus', 'transactions': 'Transactions', 'wallets': 'Portefeuilles',
+        'total_value': 'Valeur totale', 'pending_tasks': 'Tâches en attente', 'sign_in': 'Connexion', 'email': 'Courriel',
+        'password': 'Mot de passe', 'totp_code': 'Code authentificateur', 'submit': 'Envoyer', 'welcome': 'Bienvenue sur ARAI Africa',
+        'save': 'Enregistrer', 'cancel': 'Annuler', 'delete': 'Supprimer', 'search': 'Rechercher', 'export': 'Exporter',
+        'filter': 'Filtrer', 'clear': 'Effacer', 'confirm_delete': 'Êtes-vous sûr de vouloir supprimer ?', 'required': 'Ce champ est obligatoire',
+        'invalid_date': 'Format de date invalide', 'invalid_amount': 'Le montant doit être un nombre positif', 'auto_saved': 'Brouillon auto-enregistré',
+        'tour_next': 'Suivant', 'tour_prev': 'Précédent', 'tour_finish': 'Terminer',
+        'tour_step1': 'Bienvenue sur ARAI Africa ! Ceci est votre tableau de bord.', 'tour_step2': 'Utilisez la barre latérale pour naviguer entre les modules.',
+        'tour_step3': 'Passez la souris sur les icônes ? pour obtenir de l\'aide.', 'tour_step4': 'Appuyez sur Ctrl+S pour enregistrer les formulaires, Ctrl+F pour rechercher dans les tableaux.',
+        'receipt_ocr': 'OCR Reçus', 'batch_import': 'Importation par lots', 'similarity': 'Score de similarité',
+        'predictive': 'Correspondance prédictive', 'workflows': 'Flux de travail', 'integrations': 'Intégrations',
+        'mobile_money': 'Mobile Money', 'gateways': 'Passerelles', 'multi_wallet': 'Multi-portefeuille',
+        'tax_intel': 'Fiscalité', 'continuous_audit': 'Audit continu', 'aml_cft': 'LBC/FT',
+        'regulatory': 'Réglementaire', 'compliance_kb': 'Base de conformité', 'crypto': 'Crypto',
+        'graph_fraud': 'Fraude graphique', 'compliance_search': 'Recherche conformité', 'xml_export': 'Export XML',
+        'documents': 'Documents', 'user_activity': 'Activité utilisateur', 'settings': 'Paramètres', 'help': 'Aide',
+        'fraud_prob': 'Probabilité de fraude', 'time_pred': 'Durée d\'audit', 'problem_area': 'Zones à problème',
+        'resource': 'Allocation des ressources', 'churn': 'Fidélisation client', 'controls': 'Surveillance des contrôles',
+        'audit_program': 'Programme d\'audit', 'cross_client': 'Inter-client', 'tax_dispute': 'Litige fiscal',
+        'staff_retention': 'Rétention du personnel', 'capacity': 'Planification de capacité', 'industry_trend': 'Tendance sectorielle',
+        'multi_bank': 'Parseur multi-banques', 'am_testing': '🧪 Test AM', 'sales_monitor': 'Suivi des ventes',
+        'business_dev': 'Développement commercial', 'landlords': 'Paiements aux propriétaires', 'flighting': 'Planification de campagnes',
+        'capex': 'Projets CAPEX', 'petty_cash': 'Petite caisse', 'run_audit': 'Lancer l\'audit', 'scan_receipt': 'Scanner un reçu',
+        'quick_actions': 'Actions rapides', 'recent_receipts': 'Reçus récents', 'aml_alerts': 'Alertes LBC', 'no_active_alerts': 'Aucune alerte active',
+        'total_spent': 'Dépenses totales', 'role': 'Rôle', 'dark_mode': 'Mode sombre', 'language': 'Langue',
+        'record_sale': 'Enregistrer une vente', 'add_sales_activity': 'Ajouter une activité de vente', 'sales_person': 'Vendeur',
+        'amount': 'Montant', 'client_name': 'Nom du client', 'product_service': 'Produit/Service', 'date': 'Date',
+        'notes': 'Notes', 'performance_by_sales_person': 'Performance par vendeur', 'kpi_name': 'Nom du KPI',
+        'target': 'Objectif', 'achieved': 'Atteint', 'quarter': 'Trimestre', 'save_kpi': 'Enregistrer KPI',
+        'add_landlord': 'Ajouter propriétaire', 'landlord_name': 'Nom du propriétaire', 'property_name': 'Nom de la propriété',
+        'monthly_rent': 'Loyer mensuel', 'due_day': 'Jour d\'échéance', 'record_payment': 'Enregistrer le paiement',
+        'amount_paid': 'Montant payé', 'reference': 'Référence', 'project_name': 'Nom du projet', 'client': 'Client',
+        'billboard_size': 'Taille du panneau', 'site': 'Emplacement', 'due_date': 'Date d\'échéance', 'status': 'Statut',
+        'created_by': 'Créé par', 'add_project': 'Ajouter un projet de campagne', 'upcoming_projects': 'Projets à venir',
+        'project_calendar': 'Calendrier des projets', 'teams_integration': 'Intégration Microsoft Teams',
+        'teams_webhook_url': 'URL du webhook Teams', 'send_to_teams': 'Envoyer à Teams', 'campaign_flighting': 'Planification de campagnes',
+        'legal_disclaimer': '⚠️ **Avertissement légal :** ARAI Africa fournit uniquement des outils d\'analyse. Il ne constitue pas un conseil juridique, financier ou d\'audit. Les utilisateurs sont seuls responsables de la conformité à toutes les lois applicables. Consultez nos conditions d\'utilisation et notre politique de confidentialité.',
+        'terms_of_service': 'Conditions d\'utilisation', 'privacy_policy': 'Politique de confidentialité',
+        'delete_my_data': 'Supprimer mes données', 'confirm_deletion': 'Tapez \'DELETE\' pour confirmer la suppression définitive de toutes vos données.',
+        'delete_button': 'Supprimer mon compte et mes données', 'data_deleted': 'Données supprimées. Vous serez déconnecté.',
+        'consent_required': 'Vous devez accepter les conditions d\'utilisation et la politique de confidentialité pour utiliser ARAI Africa.',
+        'i_agree': 'J\'ai lu et j\'accepte les conditions d\'utilisation et la politique de confidentialité.',
+        'continue': 'Continuer', 'view_terms': 'Voir les conditions d\'utilisation', 'view_privacy': 'Voir la politique de confidentialité'
+    }
 }
-def t(key): return TRANSLATIONS.get(st.session_state.get('language','en'), TRANSLATIONS['en']).get(key, key)
+def t(key):
+    lang = st.session_state.get('language', 'en')
+    if lang in TRANSLATIONS and key in TRANSLATIONS[lang]:
+        return TRANSLATIONS[lang][key]
+    elif key in TRANSLATIONS['en']:
+        return TRANSLATIONS['en'][key]
+    else:
+        return key
 
 # ==================== HELPER FUNCTIONS ====================
 def format_currency(amount, currency='USD'):
@@ -385,7 +411,6 @@ def progress_indicator(func, *args, **kwargs):
     return result
 
 # ==================== AM TESTING MODULES ====================
-
 def sales_monitoring_module():
     st.markdown(f"## 📊 {t('sales_monitor')}")
     with get_db() as conn:
@@ -516,32 +541,6 @@ def landlord_payments_module():
         else:
             st.info(t('no_receipts'))
 
-def operations_flighting_module():
-    st.markdown(f"## ✈️ {t('flighting')}")
-    with st.form("flight_form"):
-        flight_date = st.date_input(t('flight_date'), datetime.now())
-        route = st.text_input(t('route'), "NBO-JNB")
-        capacity = st.number_input(t('capacity'), min_value=1, step=10)
-        bookings = st.number_input(t('bookings'), min_value=0, step=1)
-        revenue = st.number_input(t('revenue'), min_value=0.0, step=100.0)
-        notes = st.text_area(t('notes'))
-        submitted = st.form_submit_button(t('add_update_flight'))
-        if submitted:
-            with get_db() as conn:
-                conn.execute('INSERT OR REPLACE INTO operations_flights (id, org_id, flight_date, route, capacity, bookings, revenue, notes) VALUES (?,?,?,?,?,?,?,?)',
-                             (str(uuid.uuid4()), current_org_id(), flight_date.strftime('%Y-%m-%d'), sanitise(route), capacity, bookings, revenue, sanitise(notes)))
-                conn.commit()
-            st.success(t('flight_saved'))
-    with get_db() as conn:
-        rows = conn.execute('SELECT flight_date, route, capacity, bookings, revenue FROM operations_flights WHERE org_id=? ORDER BY flight_date DESC LIMIT 30', (current_org_id(),)).fetchall()
-        if rows:
-            df = pd.DataFrame([dict(r) for r in rows])
-            st.dataframe(df, use_container_width=True)
-            fig = px.bar(df, x='flight_date', y=['capacity', 'bookings'], title=f"{t('capacity')} vs {t('bookings')}", barmode='group')
-            st.plotly_chart(fig, use_container_width=True)
-        else:
-            st.info(t('no_receipts'))
-
 def capex_projects_module():
     st.markdown(f"## 🏗️ {t('capex')}")
     with st.expander(f"➕ {t('new_capex_project')}"):
@@ -653,8 +652,90 @@ def petty_cash_module():
         else:
             st.info(t('no_receipts'))
 
-# ==================== LEGAL PAGES ====================
+# ==================== NEW CAMPAIGN FLIGHTING MODULE ====================
+def campaign_flighting_module():
+    st.markdown(f"## 🎯 {t('campaign_flighting')}")
+    st.markdown(f"*{t('campaign_flighting')}*")
+    
+    # Microsoft Teams integration – get webhook URL from organization settings
+    with get_db() as conn:
+        org = conn.execute('SELECT teams_webhook FROM organizations WHERE id = ?', (current_org_id(),)).fetchone()
+        teams_webhook = org['teams_webhook'] if org else None
+    
+    # Add new campaign project
+    with st.expander(f"➕ {t('add_project')}"):
+        with st.form("add_campaign"):
+            project_name = st.text_input(t('project_name'))
+            client = st.text_input(t('client'))
+            billboard_size = st.selectbox(t('billboard_size'), ["Small", "Medium", "Large", "Extra Large"])
+            site = st.text_input(t('site'))
+            due_date = st.date_input(t('due_date'), datetime.now() + timedelta(days=7))
+            notes = st.text_area(t('notes'))
+            send_to_teams = st.checkbox(t('send_to_teams'), value=bool(teams_webhook))
+            submitted = st.form_submit_button(t('add_project'))
+            if submitted:
+                project_id = str(uuid.uuid4())
+                with get_db() as conn2:
+                    conn2.execute('''INSERT INTO campaign_projects 
+                        (id, org_id, project_name, client, billboard_size, site, due_date, status, created_by, created_at, notes)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+                        (project_id, current_org_id(), sanitise(project_name), sanitise(client), billboard_size, sanitise(site),
+                         due_date.strftime('%Y-%m-%d'), 'Planned', st.session_state.user['email'], datetime.now().isoformat(), sanitise(notes)))
+                    conn2.commit()
+                st.success(t('record_saved'))
+                # Send to Teams if webhook configured and checkbox true
+                if send_to_teams and teams_webhook:
+                    try:
+                        message = {
+                            "summary": f"New Campaign Project: {project_name}",
+                            "sections": [{
+                                "activityTitle": f"Project: {project_name}",
+                                "activitySubtitle": f"Due: {due_date.strftime('%Y-%m-%d')}",
+                                "facts": [
+                                    {"name": "Client", "value": client},
+                                    {"name": "Billboard Size", "value": billboard_size},
+                                    {"name": "Site", "value": site},
+                                    {"name": "Created by", "value": st.session_state.user['email']}
+                                ],
+                                "text": notes if notes else ""
+                            }]
+                        }
+                        requests.post(teams_webhook, json=message, timeout=5)
+                        st.info("📢 Notification sent to Microsoft Teams")
+                    except Exception as e:
+                        st.warning(f"Could not send to Teams: {e}")
+                st.rerun()
+    
+    # Display projects in calendar view (list sorted by due date)
+    with get_db() as conn:
+        projects = conn.execute('''SELECT * FROM campaign_projects WHERE org_id = ? ORDER BY due_date ASC''', (current_org_id(),)).fetchall()
+        if projects:
+            st.markdown(f"### {t('upcoming_projects')}")
+            df = pd.DataFrame([dict(p) for p in projects])
+            df['due_date_display'] = pd.to_datetime(df['due_date']).dt.strftime('%Y-%m-%d')
+            st.dataframe(df[['project_name', 'client', 'billboard_size', 'site', 'due_date_display', 'status', 'created_by']], use_container_width=True)
+            
+            # Simple calendar table (week view)
+            st.markdown(f"### {t('project_calendar')}")
+            df['week'] = pd.to_datetime(df['due_date']).dt.isocalendar().week
+            for week, group in df.groupby('week'):
+                with st.expander(f"Week {week}"):
+                    for _, row in group.iterrows():
+                        st.markdown(f"**{row['due_date_display']}** – {row['project_name']} (Client: {row['client']}, Site: {row['site']})")
+        else:
+            st.info(t('no_receipts'))
+    
+    # Settings for Teams webhook
+    with st.expander(f"🔧 {t('teams_integration')}"):
+        new_webhook = st.text_input(t('teams_webhook_url'), value=teams_webhook or "", placeholder="https://yourdomain.webhook.office.com/...")
+        if st.button(t('save')):
+            with get_db() as conn:
+                conn.execute('UPDATE organizations SET teams_webhook = ? WHERE id = ?', (new_webhook, current_org_id()))
+                conn.commit()
+            st.success("Webhook saved")
+            st.rerun()
 
+# ==================== LEGAL PAGES ====================
 def terms_of_service():
     st.markdown(f"## {t('terms_of_service')}")
     st.markdown("""
@@ -815,7 +896,6 @@ def dpa():
     """)
 
 # ==================== DASHBOARD & LOGIN ====================
-
 def luxury_dashboard():
     st.markdown(f"""
     <div style="text-align: center; padding: 2rem 0;">
@@ -895,7 +975,12 @@ def luxury_login():
         st.markdown("### 🔐 Sign In")
         email = st.text_input(t('email'), value="admin@arai.africa")
         password = st.text_input(t('password'), type="password", value="admin123")
-        # Consent for first-time or not yet agreed
+        # Show legal documents links before consent
+        with st.expander(t('view_terms')):
+            terms_of_service()
+        with st.expander(t('view_privacy')):
+            privacy_policy()
+        # Consent checkbox
         if 'consent_given' not in st.session_state:
             consent = st.checkbox(t('i_agree'))
             if st.button(t('continue')):
@@ -984,7 +1069,7 @@ def luxury_sidebar():
             ("📊", "sales_monitor", t('sales_monitor')),
             ("📈", "business_dev", t('business_dev')),
             ("🏢", "landlords", t('landlords')),
-            ("✈️", "flighting", t('flighting')),
+            ("🎯", "campaign", t('flighting')),
             ("🏗️", "capex", t('capex')),
             ("💵", "petty_cash", t('petty_cash')),
         ]
@@ -1019,7 +1104,6 @@ def create_default_org_and_user():
             conn.commit()
 
 # ==================== CORE CRUD FUNCTIONS ====================
-
 def add_receipt(merchant, amount, tax, date, filename, category=None, image_base64=None, currency='USD', tags=None, notes=None, tax_deductible=False, split_data=None):
     merchant = sanitise(merchant)
     notes = sanitise(notes)
@@ -1607,7 +1691,6 @@ def parse_bank_statement(file_bytes, bank_name):
     return [{'date': datetime.now().strftime('%Y-%m-%d'), 'amount': random.uniform(100,5000), 'provider':bank_name, 'currency':'USD', 'status':'Completed'} for _ in range(5)]
 
 # ==================== UI MODULES (Original + High-Value) ====================
-
 def similarity_module():
     st.markdown(f"## 🔍 {t('similarity')}")
     txs = load_transactions()
@@ -2184,7 +2267,7 @@ def main():
         'sales_monitor': sales_monitoring_module,
         'business_dev': business_dev_module,
         'landlords': landlord_payments_module,
-        'flighting': operations_flighting_module,
+        'campaign': campaign_flighting_module,
         'capex': capex_projects_module,
         'petty_cash': petty_cash_module,
         'terms': terms_of_service,
