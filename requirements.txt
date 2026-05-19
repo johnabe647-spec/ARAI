@@ -14,3 +14,5 @@ feedparser
 beautifulsoup4
 speechrecognition
 pyttsx3
+pdfplumber
+streamlit-calendar
