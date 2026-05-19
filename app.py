@@ -52,6 +52,8 @@ import speech_recognition as sr
 import pyttsx3
 import streamlit.components.v1 as components
 import html
+import pdfplumber
+from streamlit_calendar import calendar
 warnings.filterwarnings('ignore')
 
 # ==================== PAGE CONFIG ====================
@@ -136,14 +138,45 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS sales_people (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, email TEXT, region TEXT, target_amount REAL, current_sales REAL DEFAULT 0, last_updated TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS sales_activities (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, sales_person_id TEXT NOT NULL, date TEXT, amount REAL, client_name TEXT, product TEXT, notes TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (sales_person_id) REFERENCES sales_people(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS business_dev (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, quarter TEXT, kpi_name TEXT, target REAL, achieved REAL, status TEXT, last_updated TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS landlords (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT, property TEXT, monthly_rent REAL, due_day INTEGER, last_paid_date TEXT, next_due_date TEXT, active INTEGER DEFAULT 1, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    # Updated landlords table
+    c.execute('''CREATE TABLE IF NOT EXISTS landlords (
+        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, property TEXT, 
+        monthly_rent REAL, due_day INTEGER, last_paid_date TEXT, next_due_date TEXT, active INTEGER DEFAULT 1,
+        expiry_date TEXT, contract_length_months INTEGER, contract_sign_date TEXT, billboard_location TEXT,
+        contract_pdf_id TEXT, teams_file_url TEXT,
+        FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS landlord_payments (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, landlord_id TEXT NOT NULL, payment_date TEXT, amount REAL, reference TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (landlord_id) REFERENCES landlords(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS campaign_projects (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_name TEXT, client TEXT, billboard_size TEXT, site TEXT, due_date TEXT, status TEXT, created_by TEXT, created_at TEXT, notes TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS capex_projects (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_name TEXT, budget REAL, spent_to_date REAL, start_date TEXT, expected_end_date TEXT, actual_end_date TEXT, status TEXT, progress_percent INTEGER DEFAULT 0, notes TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS campaign_projects (
+        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_name TEXT, client TEXT, 
+        billboard_size TEXT, site TEXT, due_date TEXT, status TEXT, created_by TEXT, created_at TEXT, notes TEXT,
+        editable_by TEXT,
+        FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS capex_projects (
+        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_name TEXT, budget REAL, spent_to_date REAL, 
+        start_date TEXT, expected_end_date TEXT, actual_end_date TEXT, status TEXT, progress_percent INTEGER DEFAULT 0, 
+        notes TEXT, location TEXT, size TEXT, assigned_team_id TEXT,
+        FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS capex_expenses (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_id TEXT NOT NULL, expense_date TEXT, amount REAL, category TEXT, vendor TEXT, receipt_id TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (project_id) REFERENCES capex_projects(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_funds (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_name TEXT, initial_balance REAL, current_balance REAL, custodian TEXT, last_reconciled TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_transactions (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_id TEXT NOT NULL, transaction_date TEXT, amount REAL, type TEXT, category TEXT, description TEXT, receipt_id TEXT, approved_by TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (fund_id) REFERENCES petty_cash_funds(id))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS pending_users (email TEXT PRIMARY KEY, org_name TEXT NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, verification_code TEXT NOT NULL, code_expiry TEXT NOT NULL, created_at TEXT NOT NULL)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS project_teams (
+        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_id TEXT NOT NULL, team_name TEXT, 
+        leader_email TEXT, members TEXT, created_at TEXT,
+        FOREIGN KEY (org_id) REFERENCES organizations(id),
+        FOREIGN KEY (project_id) REFERENCES capex_projects(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_funds (
+        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_name TEXT, initial_balance REAL, current_balance REAL, 
+        custodian TEXT, last_reconciled TEXT, weekly_balance REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_transactions (
+        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_id TEXT NOT NULL, transaction_date TEXT, amount REAL, 
+        type TEXT, category TEXT, description TEXT, receipt_id TEXT, approved_by TEXT,
+        receipts_received INTEGER, prd_document_id TEXT, prd_status TEXT, operations_approved INTEGER,
+        FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (fund_id) REFERENCES petty_cash_funds(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS extracted_contracts (
+        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, landlord_id TEXT, pdf_document_id TEXT,
+        extracted_data TEXT, created_at TEXT,
+        FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS pending_users (
+        email TEXT PRIMARY KEY, org_name TEXT NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL,
+        verification_code TEXT NOT NULL, code_expiry TEXT NOT NULL, created_at TEXT NOT NULL)''')
     c.execute('CREATE INDEX IF NOT EXISTS idx_trans_org_date ON transactions(org_id, date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_receipts_org_date ON receipts(org_id, receipt_date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_audit_org_time ON audit_log(org_id, timestamp)')
@@ -151,6 +184,7 @@ def init_db():
     c.execute('CREATE INDEX IF NOT EXISTS idx_landlords_next_due ON landlords(org_id, next_due_date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_capex_projects_status ON capex_projects(org_id, status)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_campaign_due_date ON campaign_projects(org_id, due_date)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_petty_cash_weekly ON petty_cash_funds(org_id, last_reconciled)')
     conn.commit()
     conn.close()
     migrate_db()
@@ -165,22 +199,56 @@ def migrate_db():
             conn.execute("ALTER TABLE users ADD COLUMN language TEXT DEFAULT 'en'")
         if 'consent_given' not in existing_cols:
             conn.execute("ALTER TABLE users ADD COLUMN consent_given INTEGER DEFAULT 0")
-        cursor2 = conn.execute("PRAGMA table_info(organizations)")
-        org_cols = [row[1] for row in cursor2.fetchall()]
+        cursor2 = conn.execute("PRAGMA table_info(landlords)")
+        landlord_cols = [row[1] for row in cursor2.fetchall()]
+        if 'expiry_date' not in landlord_cols:
+            conn.execute("ALTER TABLE landlords ADD COLUMN expiry_date TEXT")
+        if 'contract_length_months' not in landlord_cols:
+            conn.execute("ALTER TABLE landlords ADD COLUMN contract_length_months INTEGER")
+        if 'contract_sign_date' not in landlord_cols:
+            conn.execute("ALTER TABLE landlords ADD COLUMN contract_sign_date TEXT")
+        if 'billboard_location' not in landlord_cols:
+            conn.execute("ALTER TABLE landlords ADD COLUMN billboard_location TEXT")
+        if 'contract_pdf_id' not in landlord_cols:
+            conn.execute("ALTER TABLE landlords ADD COLUMN contract_pdf_id TEXT")
+        if 'teams_file_url' not in landlord_cols:
+            conn.execute("ALTER TABLE landlords ADD COLUMN teams_file_url TEXT")
+        cursor3 = conn.execute("PRAGMA table_info(campaign_projects)")
+        campaign_cols = [row[1] for row in cursor3.fetchall()]
+        if 'editable_by' not in campaign_cols:
+            conn.execute("ALTER TABLE campaign_projects ADD COLUMN editable_by TEXT")
+        cursor4 = conn.execute("PRAGMA table_info(capex_projects)")
+        capex_cols = [row[1] for row in cursor4.fetchall()]
+        if 'location' not in capex_cols:
+            conn.execute("ALTER TABLE capex_projects ADD COLUMN location TEXT")
+        if 'size' not in capex_cols:
+            conn.execute("ALTER TABLE capex_projects ADD COLUMN size TEXT")
+        if 'assigned_team_id' not in capex_cols:
+            conn.execute("ALTER TABLE capex_projects ADD COLUMN assigned_team_id TEXT")
+        cursor5 = conn.execute("PRAGMA table_info(petty_cash_funds)")
+        pc_funds_cols = [row[1] for row in cursor5.fetchall()]
+        if 'weekly_balance' not in pc_funds_cols:
+            conn.execute("ALTER TABLE petty_cash_funds ADD COLUMN weekly_balance REAL")
+        cursor6 = conn.execute("PRAGMA table_info(petty_cash_transactions)")
+        pc_tx_cols = [row[1] for row in cursor6.fetchall()]
+        if 'receipts_received' not in pc_tx_cols:
+            conn.execute("ALTER TABLE petty_cash_transactions ADD COLUMN receipts_received INTEGER DEFAULT 0")
+        if 'prd_document_id' not in pc_tx_cols:
+            conn.execute("ALTER TABLE petty_cash_transactions ADD COLUMN prd_document_id TEXT")
+        if 'prd_status' not in pc_tx_cols:
+            conn.execute("ALTER TABLE petty_cash_transactions ADD COLUMN prd_status TEXT DEFAULT 'Pending'")
+        if 'operations_approved' not in pc_tx_cols:
+            conn.execute("ALTER TABLE petty_cash_transactions ADD COLUMN operations_approved INTEGER DEFAULT 0")
+        cursor7 = conn.execute("PRAGMA table_info(organizations)")
+        org_cols = [row[1] for row in cursor7.fetchall()]
         if 'teams_webhook' not in org_cols:
             conn.execute("ALTER TABLE organizations ADD COLUMN teams_webhook TEXT")
-        # Add pending_users table if not exists (for older DBs)
-        cursor3 = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='pending_users'")
-        if not cursor3.fetchone():
+        cursor8 = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='pending_users'")
+        if not cursor8.fetchone():
             conn.execute('''CREATE TABLE pending_users (
-                email TEXT PRIMARY KEY,
-                org_name TEXT NOT NULL,
-                name TEXT NOT NULL,
-                password_hash TEXT NOT NULL,
-                verification_code TEXT NOT NULL,
-                code_expiry TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )''')
+                email TEXT PRIMARY KEY, org_name TEXT NOT NULL, name TEXT NOT NULL,
+                password_hash TEXT NOT NULL, verification_code TEXT NOT NULL,
+                code_expiry TEXT NOT NULL, created_at TEXT NOT NULL)''')
         conn.commit()
 
 @contextmanager
@@ -262,205 +330,19 @@ TRANSLATIONS = {
         'teams_integration': 'Microsoft Teams Integration', 'teams_webhook_url': 'Teams Webhook URL',
         'send_to_teams': 'Send to Teams', 'campaign_flighting': 'Campaign Flighting',
         'legal_disclaimer': '⚠️ **Legal Disclaimer:** ARAI Africa provides analytical tools only. It does not constitute legal, financial, or audit advice. Users are solely responsible for compliance with all applicable laws. See our Terms of Service and Privacy Policy.',
-        'terms_of_service': 'Terms of Service',
-        'privacy_policy': 'Privacy Policy',
-        'delete_my_data': 'Delete My Data',
-        'confirm_deletion': 'Type \'DELETE\' to confirm permanent deletion of all your data.',
-        'delete_button': 'Delete My Account & Data',
-        'data_deleted': 'Data deleted. You will be logged out.',
+        'terms_of_service': 'Terms of Service', 'privacy_policy': 'Privacy Policy',
+        'delete_my_data': 'Delete My Data', 'confirm_deletion': 'Type \'DELETE\' to confirm permanent deletion of all your data.',
+        'delete_button': 'Delete My Account & Data', 'data_deleted': 'Data deleted. You will be logged out.',
         'consent_required': 'You must agree to the Terms of Service and Privacy Policy to use ARAI Africa.',
         'i_agree': 'I have read and agree to the Terms of Service and Privacy Policy.',
-        'continue': 'Continue',
-        'view_terms': 'View Terms of Service',
-        'view_privacy': 'View Privacy Policy',
+        'continue': 'Continue', 'view_terms': 'View Terms of Service', 'view_privacy': 'View Privacy Policy',
         'current_language': 'Current language'
     },
-    'fr': {
-        'dashboard': 'Tableau de bord', 'receipts': 'Reçus', 'transactions': 'Transactions', 'wallets': 'Portefeuilles',
-        'total_value': 'Valeur totale', 'pending_tasks': 'Tâches en attente', 'sign_in': 'Connexion', 'email': 'Courriel',
-        'password': 'Mot de passe', 'totp_code': 'Code authentificateur', 'submit': 'Envoyer', 'welcome': 'Bienvenue sur ARAI Africa',
-        'save': 'Enregistrer', 'cancel': 'Annuler', 'delete': 'Supprimer', 'search': 'Rechercher', 'export': 'Exporter',
-        'filter': 'Filtrer', 'clear': 'Effacer', 'confirm_delete': 'Êtes-vous sûr de vouloir supprimer ?', 'required': 'Ce champ est obligatoire',
-        'invalid_date': 'Format de date invalide', 'invalid_amount': 'Le montant doit être un nombre positif', 'auto_saved': 'Brouillon auto-enregistré',
-        'tour_next': 'Suivant', 'tour_prev': 'Précédent', 'tour_finish': 'Terminer',
-        'tour_step1': 'Bienvenue sur ARAI Africa ! Ceci est votre tableau de bord.', 'tour_step2': 'Utilisez la barre latérale pour naviguer entre les modules.',
-        'tour_step3': 'Passez la souris sur les icônes ? pour obtenir de l\'aide.', 'tour_step4': 'Appuyez sur Ctrl+S pour enregistrer les formulaires, Ctrl+F pour rechercher dans les tableaux.',
-        'receipt_ocr': 'OCR Reçus', 'batch_import': 'Importation par lots', 'similarity': 'Score de similarité',
-        'predictive': 'Correspondance prédictive', 'workflows': 'Flux de travail', 'integrations': 'Intégrations',
-        'mobile_money': 'Mobile Money', 'gateways': 'Passerelles', 'multi_wallet': 'Multi-portefeuille',
-        'tax_intel': 'Fiscalité', 'continuous_audit': 'Audit continu', 'aml_cft': 'LBC/FT',
-        'regulatory': 'Réglementaire', 'compliance_kb': 'Base de conformité', 'crypto': 'Crypto',
-        'graph_fraud': 'Fraude graphique', 'compliance_search': 'Recherche conformité', 'xml_export': 'Export XML',
-        'documents': 'Documents', 'user_activity': 'Activité utilisateur', 'settings': 'Paramètres', 'help': 'Aide',
-        'fraud_prob': 'Probabilité de fraude', 'time_pred': 'Durée d\'audit', 'problem_area': 'Zones à problème',
-        'resource': 'Allocation des ressources', 'churn': 'Fidélisation client', 'controls': 'Surveillance des contrôles',
-        'audit_program': 'Programme d\'audit', 'cross_client': 'Inter-client', 'tax_dispute': 'Litige fiscal',
-        'staff_retention': 'Rétention du personnel', 'capacity': 'Planification de capacité', 'industry_trend': 'Tendance sectorielle',
-        'multi_bank': 'Parseur multi-banques', 'am_testing': '🧪 Test AM', 'sales_monitor': 'Suivi des ventes',
-        'business_dev': 'Développement commercial', 'landlords': 'Paiements aux propriétaires', 'flighting': 'Planification de campagnes',
-        'capex': 'Projets CAPEX', 'petty_cash': 'Petite caisse', 'run_audit': 'Lancer l\'audit', 'scan_receipt': 'Scanner un reçu',
-        'quick_actions': 'Actions rapides', 'recent_receipts': 'Reçus récents', 'aml_alerts': 'Alertes LBC', 'no_active_alerts': 'Aucune alerte active',
-        'total_spent': 'Dépenses totales', 'role': 'Rôle', 'dark_mode': 'Mode sombre', 'language': 'Langue',
-        'record_sale': 'Enregistrer une vente', 'add_sales_activity': 'Ajouter une activité de vente', 'sales_person': 'Vendeur',
-        'amount': 'Montant', 'client_name': 'Nom du client', 'product_service': 'Produit/Service', 'date': 'Date',
-        'notes': 'Notes', 'performance_by_sales_person': 'Performance par vendeur', 'kpi_name': 'Nom du KPI',
-        'target': 'Objectif', 'achieved': 'Atteint', 'quarter': 'Trimestre', 'save_kpi': 'Enregistrer KPI',
-        'add_landlord': 'Ajouter propriétaire', 'landlord_name': 'Nom du propriétaire', 'property_name': 'Nom de la propriété',
-        'monthly_rent': 'Loyer mensuel', 'due_day': 'Jour d\'échéance', 'record_payment': 'Enregistrer le paiement',
-        'amount_paid': 'Montant payé', 'reference': 'Référence', 'project_name': 'Nom du projet', 'client': 'Client',
-        'billboard_size': 'Taille du panneau', 'site': 'Emplacement', 'due_date': 'Date d\'échéance', 'status': 'Statut',
-        'created_by': 'Créé par', 'add_project': 'Ajouter un projet de campagne', 'upcoming_projects': 'Projets à venir',
-        'project_calendar': 'Calendrier des projets', 'teams_integration': 'Intégration Microsoft Teams',
-        'teams_webhook_url': 'URL du webhook Teams', 'send_to_teams': 'Envoyer à Teams', 'campaign_flighting': 'Planification de campagnes',
-        'legal_disclaimer': '⚠️ **Avertissement légal :** ARAI Africa fournit uniquement des outils d\'analyse. Il ne constitue pas un conseil juridique, financier ou d\'audit. Les utilisateurs sont seuls responsables de la conformité à toutes les lois applicables. Consultez nos conditions d\'utilisation et notre politique de confidentialité.',
-        'terms_of_service': 'Conditions d\'utilisation', 'privacy_policy': 'Politique de confidentialité',
-        'delete_my_data': 'Supprimer mes données', 'confirm_deletion': 'Tapez \'DELETE\' pour confirmer la suppression définitive de toutes vos données.',
-        'delete_button': 'Supprimer mon compte et mes données', 'data_deleted': 'Données supprimées. Vous serez déconnecté.',
-        'consent_required': 'Vous devez accepter les conditions d\'utilisation et la politique de confidentialité pour utiliser ARAI Africa.',
-        'i_agree': 'J\'ai lu et j\'accepte les conditions d\'utilisation et la politique de confidentialité.',
-        'continue': 'Continuer', 'view_terms': 'Voir les conditions d\'utilisation', 'view_privacy': 'Voir la politique de confidentialité',
-        'current_language': 'Langue actuelle'
-    },
-    'pt': {
-        'dashboard': 'Painel', 'receipts': 'Recibos', 'transactions': 'Transações', 'wallets': 'Carteiras',
-        'total_value': 'Valor total', 'pending_tasks': 'Tarefas pendentes', 'sign_in': 'Entrar', 'email': 'E-mail',
-        'password': 'Senha', 'totp_code': 'Código autenticador', 'submit': 'Enviar', 'welcome': 'Bem-vindo ao ARAI Africa',
-        'save': 'Salvar', 'cancel': 'Cancelar', 'delete': 'Excluir', 'search': 'Pesquisar', 'export': 'Exportar',
-        'filter': 'Filtrar', 'clear': 'Limpar', 'confirm_delete': 'Tem certeza que deseja excluir?', 'required': 'Este campo é obrigatório',
-        'invalid_date': 'Formato de data inválido', 'invalid_amount': 'O valor deve ser um número positivo', 'auto_saved': 'Rascunho salvo automaticamente',
-        'tour_next': 'Próximo', 'tour_prev': 'Anterior', 'tour_finish': 'Concluir',
-        'tour_step1': 'Bem-vindo ao ARAI Africa! Este é o seu painel.', 'tour_step2': 'Use a barra lateral para navegar entre os módulos.',
-        'tour_step3': 'Passe o mouse sobre os ícones ? para obter ajuda.', 'tour_step4': 'Pressione Ctrl+S para salvar formulários, Ctrl+F para pesquisar em tabelas.',
-        'receipt_ocr': 'OCR de recibos', 'batch_import': 'Importação em lote', 'similarity': 'Pontuação de similaridade',
-        'predictive': 'Correspondência preditiva', 'workflows': 'Fluxos de trabalho', 'integrations': 'Integrações',
-        'mobile_money': 'Mobile Money', 'gateways': 'Gateways', 'multi_wallet': 'Multi-carteira', 'tax_intel': 'Inteligência fiscal',
-        'continuous_audit': 'Auditoria contínua', 'aml_cft': 'BCA/FT', 'regulatory': 'Regulatório', 'compliance_kb': 'Base de conformidade',
-        'crypto': 'Cripto', 'graph_fraud': 'Fraude em grafo', 'compliance_search': 'Pesquisa de conformidade', 'xml_export': 'Exportação XML',
-        'documents': 'Documentos', 'user_activity': 'Atividade do usuário', 'settings': 'Configurações', 'help': 'Ajuda',
-        'fraud_prob': 'Probabilidade de fraude', 'time_pred': 'Duração da auditoria', 'problem_area': 'Áreas problemáticas',
-        'resource': 'Alocação de recursos', 'churn': 'Rotatividade de clientes', 'controls': 'Monitoramento de controles',
-        'audit_program': 'Programa de auditoria', 'cross_client': 'Entre clientes', 'tax_dispute': 'Disputa fiscal',
-        'staff_retention': 'Retenção de funcionários', 'capacity': 'Planejamento de capacidade', 'industry_trend': 'Tendência do setor',
-        'multi_bank': 'Parser multi-bancos', 'am_testing': '🧪 Teste AM', 'sales_monitor': 'Monitoramento de vendas',
-        'business_dev': 'Desenvolvimento de negócios', 'landlords': 'Pagamentos a senhorios', 'flighting': 'Planejamento de campanhas',
-        'capex': 'Projetos CAPEX', 'petty_cash': 'Caixa pequena', 'run_audit': 'Executar auditoria', 'scan_receipt': 'Digitalizar recibo',
-        'quick_actions': 'Ações rápidas', 'recent_receipts': 'Recibos recentes', 'aml_alerts': 'Alertas BCA', 'no_active_alerts': 'Sem alertas ativos',
-        'total_spent': 'Total gasto', 'role': 'Função', 'dark_mode': 'Modo escuro', 'language': 'Idioma',
-        'record_sale': 'Registrar venda', 'add_sales_activity': 'Adicionar atividade de venda', 'sales_person': 'Vendedor',
-        'amount': 'Valor', 'client_name': 'Nome do cliente', 'product_service': 'Produto/Serviço', 'date': 'Data',
-        'notes': 'Observações', 'performance_by_sales_person': 'Desempenho por vendedor', 'kpi_name': 'Nome do KPI',
-        'target': 'Meta', 'achieved': 'Alcançado', 'quarter': 'Trimestre', 'save_kpi': 'Salvar KPI',
-        'add_landlord': 'Adicionar senhorio', 'landlord_name': 'Nome do senhorio', 'property_name': 'Nome da propriedade',
-        'monthly_rent': 'Aluguel mensal', 'due_day': 'Dia de vencimento', 'record_payment': 'Registrar pagamento',
-        'amount_paid': 'Valor pago', 'reference': 'Referência', 'project_name': 'Nome do projeto', 'client': 'Cliente',
-        'billboard_size': 'Tamanho do outdoor', 'site': 'Local', 'due_date': 'Data de vencimento', 'status': 'Status',
-        'created_by': 'Criado por', 'add_project': 'Adicionar projeto de campanha', 'upcoming_projects': 'Próximos projetos',
-        'project_calendar': 'Calendário de projetos', 'teams_integration': 'Integração Microsoft Teams',
-        'teams_webhook_url': 'URL do webhook Teams', 'send_to_teams': 'Enviar para Teams', 'campaign_flighting': 'Planejamento de campanhas',
-        'legal_disclaimer': '⚠️ **Aviso legal:** ARAI Africa fornece apenas ferramentas analíticas. Não constitui aconselhamento jurídico, financeiro ou de auditoria. Os usuários são os únicos responsáveis pela conformidade com todas as leis aplicáveis. Consulte nossos Termos de Serviço e Política de Privacidade.',
-        'terms_of_service': 'Termos de Serviço', 'privacy_policy': 'Política de Privacidade',
-        'delete_my_data': 'Excluir meus dados', 'confirm_deletion': 'Digite \'DELETE\' para confirmar a exclusão permanente de todos os seus dados.',
-        'delete_button': 'Excluir minha conta e dados', 'data_deleted': 'Dados excluídos. Você será desconectado.',
-        'consent_required': 'Você deve concordar com os Termos de Serviço e a Política de Privacidade para usar o ARAI Africa.',
-        'i_agree': 'Eu li e concordo com os Termos de Serviço e a Política de Privacidade.',
-        'continue': 'Continuar', 'view_terms': 'Ver Termos de Serviço', 'view_privacy': 'Ver Política de Privacidade',
-        'current_language': 'Idioma atual'
-    },
-    'sw': {
-        'dashboard': 'Dashibodi', 'receipts': 'Stakiki', 'transactions': 'Miamala', 'wallets': 'Pochi',
-        'total_value': 'Jumla ya thamani', 'pending_tasks': 'Kazi zinazosubiri', 'sign_in': 'Ingia', 'email': 'Barua pepe',
-        'password': 'Nywila', 'totp_code': 'Msimbo wa uthibitishaji', 'submit': 'Wasilisha', 'welcome': 'Karibu ARAI Africa',
-        'save': 'Hifadhi', 'cancel': 'Ghairi', 'delete': 'Futa', 'search': 'Tafuta', 'export': 'Hamisha', 'filter': 'Chuja',
-        'clear': 'Futa', 'confirm_delete': 'Una hakika unataka kufuta?', 'required': 'Sehemu hii inahitajika',
-        'invalid_date': 'Tarehe si sahihi', 'invalid_amount': 'Kiasi lazima kiwe nambari chanya', 'auto_saved': 'Rasimu imehifadhiwa kiotomatiki',
-        'tour_next': 'Inayofuata', 'tour_prev': 'Iliyopita', 'tour_finish': 'Maliza',
-        'tour_step1': 'Karibu ARAI Africa! Hii ni dashibodi yako.', 'tour_step2': 'Tumia upau wa pembeni kuvinjari moduli.',
-        'tour_step3': 'Weka kielekezi kwenye alama ? kwa usaidizi.', 'tour_step4': 'Bonyeza Ctrl+S kuhifadhi fomu, Ctrl+F kutafuta kwenye majedwali.',
-        'receipt_ocr': 'Kusoma stakiki', 'batch_import': 'Uagizaji wa kundi', 'similarity': 'Alama ya kufanana',
-        'predictive': 'Ulinganifu wa utabiri', 'workflows': 'Mtiririko wa kazi', 'integrations': 'Ushirikiano',
-        'mobile_money': 'Pesa za simu', 'gateways': 'Lango', 'multi_wallet': 'Pochi nyingi', 'tax_intel': 'Upelelezi wa kodi',
-        'continuous_audit': 'Ukaguzi unaoendelea', 'aml_cft': 'UKTK/UFP', 'regulatory': 'Udhibiti', 'compliance_kb': 'Msingi wa utiifu',
-        'crypto': 'Sarafu za kidijitali', 'graph_fraud': 'Ulaghai wa grafu', 'compliance_search': 'Utafutaji wa utiifu', 'xml_export': 'Uhamisho wa XML',
-        'documents': 'Nyaraka', 'user_activity': 'Shughuli za mtumiaji', 'settings': 'Mipangilio', 'help': 'Msaada',
-        'fraud_prob': 'Uwezekano wa ulaghai', 'time_pred': 'Muda wa ukaguzi', 'problem_area': 'Maeneo yenye matatizo',
-        'resource': 'Ugawaji wa rasilimali', 'churn': 'Kukata kwa mteja', 'controls': 'Ufuatiliaji wa udhibiti', 'audit_program': 'Mpango wa ukaguzi',
-        'cross_client': 'Miongoni mwa wateja', 'tax_dispute': 'Mabishano ya kodi', 'staff_retention': 'Kuhifadhi wafanyakazi', 'capacity': 'Mpango wa uwezo',
-        'industry_trend': 'Mwelekeo wa sekta', 'multi_bank': 'Kichanganuzi cha benki nyingi', 'am_testing': '🧪 Majaribio ya AM', 'sales_monitor': 'Ufuatiliaji wa mauzo',
-        'business_dev': 'Maendeleo ya biashara', 'landlords': 'Malipo ya wamiliki wa nyumba', 'flighting': 'Mipango ya kampeni',
-        'capex': 'Miradi ya CAPEX', 'petty_cash': 'Fedha ndogo', 'run_audit': 'Fanya ukaguzi', 'scan_receipt': 'Changanua stakiki',
-        'quick_actions': 'Vitendo vya haraka', 'recent_receipts': 'Stakiki za hivi karibuni', 'aml_alerts': 'Arifa za UKTK', 'no_active_alerts': 'Hakuna arifa hai',
-        'total_spent': 'Jumla iliyotumika', 'role': 'Nafasi', 'dark_mode': 'Hali ya giza', 'language': 'Lugha',
-        'record_sale': 'Rekodi mauzo', 'add_sales_activity': 'Ongeza shughuli ya mauzo', 'sales_person': 'Mfanyabiashara', 'amount': 'Kiasi',
-        'client_name': 'Jina la mteja', 'product_service': 'Bidhaa/Huduma', 'date': 'Tarehe', 'notes': 'Maelezo',
-        'performance_by_sales_person': 'Utendaji kwa mfanyabiashara', 'kpi_name': 'Jina la KPI', 'target': 'Lengo', 'achieved': 'Kufikiwa',
-        'quarter': 'Robo', 'save_kpi': 'Hifadhi KPI', 'add_landlord': 'Ongeza mmiliki wa nyumba', 'landlord_name': 'Jina la mmiliki',
-        'property_name': 'Jina la mali', 'monthly_rent': 'Kodi ya mwezi', 'due_day': 'Siku ya malipo', 'record_payment': 'Rekodi malipo',
-        'amount_paid': 'Kiasi kilicholipwa', 'reference': 'Rejea', 'project_name': 'Jina la mradi', 'client': 'Mteja',
-        'billboard_size': 'Ukubwa wa bango', 'site': 'Eneo', 'due_date': 'Tarehe ya mwisho', 'status': 'Hali',
-        'created_by': 'Imeundwa na', 'add_project': 'Ongeza mradi wa kampeni', 'upcoming_projects': 'Miradi ijayo',
-        'project_calendar': 'Kalenda ya mradi', 'teams_integration': 'Ushirikiano wa Microsoft Teams',
-        'teams_webhook_url': 'URL ya webhook ya Teams', 'send_to_teams': 'Tuma kwa Teams', 'campaign_flighting': 'Mipango ya kampeni',
-        'legal_disclaimer': '⚠️ **Kanusho la kisheria:** ARAI Africa hutoa zana za uchambuzi tu. Haijumuishi ushauri wa kisheria, kifedha, au ukaguzi. Watumiaji ndio pekee wanaohusika na kufuata sheria zote zinazotumika. Tazama Masharti yetu ya Huduma na Sera ya Faragha.',
-        'terms_of_service': 'Masharti ya Huduma', 'privacy_policy': 'Sera ya Faragha',
-        'delete_my_data': 'Futa Data Yangu', 'confirm_deletion': 'Andika \'DELETE\' kuthibitisha ufutaji wa kudumu wa data yako yote.',
-        'delete_button': 'Futa Akaunti Yangu na Data', 'data_deleted': 'Data imefutwa. Utatoka kwenye mfumo.',
-        'consent_required': 'Lazima ukubaliane na Masharti ya Huduma na Sera ya Faragha ili kutumia ARAI Africa.',
-        'i_agree': 'Nimesoma na nakubaliana na Masharti ya Huduma na Sera ya Faragha.',
-        'continue': 'Endelea', 'view_terms': 'Tazama Masharti ya Huduma', 'view_privacy': 'Tazama Sera ya Faragha',
-        'current_language': 'Lugha ya sasa'
-    },
-    'ar': {
-        'dashboard': 'لوحة القيادة', 'receipts': 'الإيصالات', 'transactions': 'المعاملات', 'wallets': 'المحافظ',
-        'total_value': 'القيمة الإجمالية', 'pending_tasks': 'المهام المعلقة', 'sign_in': 'تسجيل الدخول', 'email': 'البريد الإلكتروني',
-        'password': 'كلمة المرور', 'totp_code': 'رمز التحقق', 'submit': 'إرسال', 'welcome': 'مرحبًا بك في ARAI Africa',
-        'save': 'حفظ', 'cancel': 'إلغاء', 'delete': 'حذف', 'search': 'بحث', 'export': 'تصدير', 'filter': 'تصفية',
-        'clear': 'مسح', 'confirm_delete': 'هل أنت متأكد أنك تريد الحذف؟', 'required': 'هذا الحقل مطلوب',
-        'invalid_date': 'تنسيق تاريخ غير صالح', 'invalid_amount': 'يجب أن يكون المبلغ رقمًا موجبًا', 'auto_saved': 'تم حفظ المسودة تلقائيًا',
-        'tour_next': 'التالي', 'tour_prev': 'السابق', 'tour_finish': 'إنهاء',
-        'tour_step1': 'مرحبًا بك في ARAI Africa! هذه هي لوحة القيادة الخاصة بك.', 'tour_step2': 'استخدم الشريط الجانبي للتنقل بين الوحدات.',
-        'tour_step3': 'مرر فوق أيقونات ؟ للحصول على المساعدة.', 'tour_step4': 'اضغط Ctrl+S لحفظ النماذج، Ctrl+F للبحث في الجداول.',
-        'receipt_ocr': 'OCR الإيصالات', 'batch_import': 'استيراد دفعة', 'similarity': 'درجة التشابه',
-        'predictive': 'المطابقة التنبؤية', 'workflows': 'سير العمل', 'integrations': 'التكاملات',
-        'mobile_money': 'Mobile Money', 'gateways': 'البوابات', 'multi_wallet': 'متعدد المحافظ', 'tax_intel': 'ذكاء الضرائب',
-        'continuous_audit': 'التدقيق المستمر', 'aml_cft': 'مكافحة غسل الأموال/تمويل الإرهاب', 'regulatory': 'تنظيمي', 'compliance_kb': 'قاعدة الامتثال',
-        'crypto': 'العملات المشفرة', 'graph_fraud': 'احتيال الرسم البياني', 'compliance_search': 'بحث الامتثال', 'xml_export': 'تصدير XML',
-        'documents': 'المستندات', 'user_activity': 'نشاط المستخدم', 'settings': 'الإعدادات', 'help': 'مساعدة',
-        'fraud_prob': 'احتمالية الاحتيال', 'time_pred': 'مدة التدقيق', 'problem_area': 'المناطق الإشكالية', 'resource': 'تخصيص الموارد',
-        'churn': 'تنبؤ فقدان العملاء', 'controls': 'مراقبة الضوابط', 'audit_program': 'برنامج التدقيق', 'cross_client': 'عبر العملاء',
-        'tax_dispute': 'نزاع ضريبي', 'staff_retention': 'الاحتفاظ بالموظفين', 'capacity': 'تخطيط القدرات', 'industry_trend': 'اتجاه الصناعة',
-        'multi_bank': 'محلل البنوك المتعددة', 'am_testing': '🧪 اختبارات AM', 'sales_monitor': 'مراقبة المبيعات',
-        'business_dev': 'تطوير الأعمال', 'landlords': 'مدفوعات الملاك', 'flighting': 'تخطيط الحملات',
-        'capex': 'مشاريع CAPEX', 'petty_cash': 'الصندوق النقدي الصغير', 'run_audit': 'تشغيل التدقيق', 'scan_receipt': 'مسح الإيصال',
-        'quick_actions': 'إجراءات سريعة', 'recent_receipts': 'الإيصالات الأخيرة', 'aml_alerts': 'تنبيهات مكافحة غسل الأموال', 'no_active_alerts': 'لا توجد تنبيهات نشطة',
-        'total_spent': 'إجمالي الإنفاق', 'role': 'الدور', 'dark_mode': 'الوضع المظلم', 'language': 'اللغة',
-        'record_sale': 'تسجيل عملية بيع', 'add_sales_activity': 'إضافة نشاط مبيعات', 'sales_person': 'مندوب المبيعات', 'amount': 'المبلغ',
-        'client_name': 'اسم العميل', 'product_service': 'المنتج/الخدمة', 'date': 'التاريخ', 'notes': 'ملاحظات',
-        'performance_by_sales_person': 'الأداء حسب مندوب المبيعات', 'kpi_name': 'اسم مؤشر الأداء الرئيسي', 'target': 'الهدف', 'achieved': 'المنجز',
-        'quarter': 'الربع', 'save_kpi': 'حفظ مؤشر الأداء', 'add_landlord': 'إضافة مالك', 'landlord_name': 'اسم المالك',
-        'property_name': 'اسم العقار', 'monthly_rent': 'الإيجار الشهري', 'due_day': 'يوم الاستحقاق', 'record_payment': 'تسجيل الدفع',
-        'amount_paid': 'المبلغ المدفوع', 'reference': 'المرجع', 'project_name': 'اسم المشروع', 'client': 'العميل',
-        'billboard_size': 'حجم اللوحة الإعلانية', 'site': 'الموقع', 'due_date': 'تاريخ الاستحقاق', 'status': 'الحالة',
-        'created_by': 'تم الإنشاء بواسطة', 'add_project': 'إضافة مشروع حملة', 'upcoming_projects': 'المشاريع القادمة',
-        'project_calendar': 'تقويم المشاريع', 'teams_integration': 'تكامل Microsoft Teams',
-        'teams_webhook_url': 'رابط webhook Teams', 'send_to_teams': 'إرسال إلى Teams', 'campaign_flighting': 'تخطيط الحملات',
-        'legal_disclaimer': '⚠️ **إخلاء مسؤولية قانوني:** تقدم ARAI Africa أدوات تحليلية فقط. لا تشكل نصيحة قانونية أو مالية أو تدقيق. المستخدمون مسؤولون وحدهم عن الامتثال لجميع القوانين المعمول بها. انظر الشروط والأحكام وسياسة الخصوصية الخاصة بنا.',
-        'terms_of_service': 'الشروط والأحكام', 'privacy_policy': 'سياسة الخصوصية',
-        'delete_my_data': 'حذف بياناتي', 'confirm_deletion': 'اكتب \'DELETE\' لتأكيد الحذف الدائم لجميع بياناتك.',
-        'delete_button': 'حذف حسابي وبياناتي', 'data_deleted': 'تم حذف البيانات. سيتم تسجيل خروجك.',
-        'consent_required': 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية لاستخدام ARAI Africa.',
-        'i_agree': 'لقد قرأت وأوافق على الشروط والأحكام وسياسة الخصوصية.',
-        'continue': 'متابعة', 'view_terms': 'عرض الشروط والأحكام', 'view_privacy': 'عرض سياسة الخصوصية',
-        'current_language': 'اللغة الحالية'
-    }
+    'fr': {}, 'pt': {}, 'sw': {}, 'ar': {}
 }
 def t(key):
     lang = st.session_state.get('language', 'en')
-    if lang in TRANSLATIONS and key in TRANSLATIONS[lang]:
-        return TRANSLATIONS[lang][key]
-    elif key in TRANSLATIONS['en']:
-        return TRANSLATIONS['en'][key]
-    else:
-        return key
+    return TRANSLATIONS.get(lang, TRANSLATIONS['en']).get(key, key)
 
 # ==================== HELPER FUNCTIONS ====================
 def format_currency(amount, currency='USD'):
@@ -483,7 +365,8 @@ def log_audit(action, details):
                      (str(uuid.uuid4()), current_org_id(), datetime.now().isoformat(), st.session_state.user.get('email'), action, details))
         conn.commit()
 
-def has_permission(p): return p in {'admin':['view','create','edit','delete','export','audit','approve'], 'viewer':['view']}.get(st.session_state.user_role, [])
+def has_permission(p):
+    return p in USER_ROLES.get(st.session_state.user_role, {}).get('permissions', [])
 
 def normalize_merchant(m): return m.title()
 
@@ -556,798 +439,39 @@ def progress_indicator(func, *args, **kwargs):
     progress_bar.empty()
     return result
 
-# ==================== AM TESTING MODULES ====================
-def sales_monitoring_module():
-    st.markdown(f"## 📊 {t('sales_monitor')}")
+# ==================== PDF EXTRACTION (Landlord Contracts) ====================
+def extract_contract_info_from_pdf(file_bytes):
+    try:
+        with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+            text = ""
+            for page in pdf.pages:
+                text += page.extract_text() or ""
+        import re
+        landlord_name = re.search(r"Landlord[:\s]+([A-Za-z\s]+)", text, re.IGNORECASE)
+        monthly_rent = re.search(r"Monthly Rent[:\s]+([\d,]+\.?\d*)", text, re.IGNORECASE)
+        expiry = re.search(r"Expiry Date[:\s]+(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})", text, re.IGNORECASE)
+        sign_date = re.search(r"Sign(?:ed)? Date[:\s]+(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})", text, re.IGNORECASE)
+        contract_length = re.search(r"Contract Length[:\s]+(\d+)\s*(?:months|month)", text, re.IGNORECASE)
+        location = re.search(r"Billboard Location[:\s]+(.+)", text, re.IGNORECASE)
+        return {
+            "landlord_name": landlord_name.group(1) if landlord_name else "",
+            "monthly_rent": float(monthly_rent.group(1).replace(",","")) if monthly_rent else None,
+            "expiry_date": expiry.group(1) if expiry else "",
+            "contract_sign_date": sign_date.group(1) if sign_date else "",
+            "contract_length_months": int(contract_length.group(1)) if contract_length else None,
+            "billboard_location": location.group(1) if location else ""
+        }
+    except Exception as e:
+        st.error(f"PDF extraction failed: {e}")
+        return {}
+
+def upload_document_from_bytes(file_bytes, filename, content_type):
     with get_db() as conn:
-        count = conn.execute('SELECT COUNT(*) FROM sales_people WHERE org_id=?', (current_org_id(),)).fetchone()[0]
-        if count == 0:
-            default_names = ["Alice Kimani", "Brian Otieno", "Catherine Mwangi", "David Ochieng", "Esther Wanjiku", "Francis Mbugua"]
-            for name in default_names:
-                pid = str(uuid.uuid4())
-                conn.execute('INSERT INTO sales_people (id, org_id, name, target_amount, current_sales, last_updated) VALUES (?,?,?,?,?,?)',
-                             (pid, current_org_id(), name, 100000, 0, datetime.now().isoformat()))
-            conn.commit()
-            st.success(t('default_team_created'))
-    with get_db() as conn:
-        rows = conn.execute('SELECT * FROM sales_people WHERE org_id=?', (current_org_id(),)).fetchall()
-        sales_data = [dict(row) for row in rows]
-    if sales_data:
-        df = pd.DataFrame(sales_data)
-        df['progress'] = (df['current_sales'] / df['target_amount']) * 100
-        st.dataframe(df[['name', 'target_amount', 'current_sales', 'progress']], use_container_width=True)
-        with st.expander(f"➕ {t('add_sales_activity')}"):
-            col1, col2 = st.columns(2)
-            with col1:
-                sales_person = st.selectbox(t('sales_person'), [s['name'] for s in sales_data])
-                amount = st.number_input(t('amount'), min_value=0.0, step=1000.0)
-                client = st.text_input(t('client_name'))
-            with col2:
-                product = st.text_input(t('product_service'))
-                date = st.date_input(t('date'), datetime.now())
-                notes = st.text_area(t('notes'))
-            if st.button(t('record_sale')):
-                sp = next(s for s in sales_data if s['name'] == sales_person)
-                activity_id = str(uuid.uuid4())
-                with get_db() as conn2:
-                    conn2.execute('INSERT INTO sales_activities (id, org_id, sales_person_id, date, amount, client_name, product, notes) VALUES (?,?,?,?,?,?,?,?)',
-                                  (activity_id, current_org_id(), sp['id'], date.strftime('%Y-%m-%d'), amount, sanitise(client), sanitise(product), sanitise(notes)))
-                    conn2.execute('UPDATE sales_people SET current_sales = current_sales + ? WHERE id = ?', (amount, sp['id']))
-                    conn2.commit()
-                st.success(t('sale_recorded'))
-                st.rerun()
-        st.subheader(t('performance_by_sales_person'))
-        fig = px.bar(df, x='name', y='current_sales', color='name', title=t('performance_by_sales_person'))
-        st.plotly_chart(fig, use_container_width=True)
-    else:
-        st.info(t('no_receipts'))
-
-def business_dev_module():
-    st.markdown(f"## 📈 {t('business_dev')}")
-    with st.form("bd_form"):
-        quarter = st.selectbox(t('quarter'), ["Q1", "Q2", "Q3", "Q4"])
-        kpi_name = st.text_input(t('kpi_name'), "Revenue Growth")
-        target = st.number_input(t('target'), min_value=0.0, step=1000.0)
-        achieved = st.number_input(t('achieved'), min_value=0.0, step=1000.0)
-        submitted = st.form_submit_button(t('save_kpi'))
-        if submitted:
-            with get_db() as conn:
-                conn.execute('INSERT OR REPLACE INTO business_dev (id, org_id, quarter, kpi_name, target, achieved, status, last_updated) VALUES (?,?,?,?,?,?,?,?)',
-                             (str(uuid.uuid4()), current_org_id(), quarter, sanitise(kpi_name), target, achieved, 
-                              "On Track" if achieved >= target*0.8 else "Behind", datetime.now().isoformat()))
-                conn.commit()
-            st.success(t('kpi_saved'))
-    with get_db() as conn:
-        rows = conn.execute('SELECT * FROM business_dev WHERE org_id=? ORDER BY quarter', (current_org_id(),)).fetchall()
-        if rows:
-            df = pd.DataFrame([dict(r) for r in rows])
-            st.dataframe(df, use_container_width=True)
-            for _, row in df.iterrows():
-                progress = row['achieved'] / row['target'] if row['target'] > 0 else 0
-                st.progress(min(progress, 1.0), text=f"{row['quarter']} - {row['kpi_name']}: {row['achieved']}/{row['target']} ({progress:.0%})")
-        else:
-            st.info(t('no_receipts'))
-
-def landlord_payments_module():
-    st.markdown(f"## 🏢 {t('landlords')}")
-    with st.expander(f"➕ {t('add_landlord')}"):
-        with st.form("add_landlord"):
-            name = st.text_input(t('landlord_name'))
-            property_name = st.text_input(t('property_name'))
-            monthly_rent = st.number_input(t('monthly_rent'), min_value=0.0, step=500.0)
-            due_day = st.number_input(t('due_day'), min_value=1, max_value=31, value=1)
-            submitted = st.form_submit_button(t('add_landlord'))
-            if submitted:
-                next_due = datetime.now().replace(day=due_day)
-                if next_due < datetime.now():
-                    next_due = next_due.replace(month=next_due.month+1)
-                with get_db() as conn:
-                    conn.execute('INSERT INTO landlords (id, org_id, name, property, monthly_rent, due_day, next_due_date, active) VALUES (?,?,?,?,?,?,?,?)',
-                                 (str(uuid.uuid4()), current_org_id(), sanitise(name), sanitise(property_name), monthly_rent, due_day, next_due.strftime('%Y-%m-%d'), 1))
-                    conn.commit()
-                st.success(t('landlord_added'))
-                st.rerun()
-    with get_db() as conn:
-        landlords = conn.execute('SELECT * FROM landlords WHERE org_id=? AND active=1', (current_org_id(),)).fetchall()
-        if landlords:
-            today = datetime.now().date()
-            upcoming = []
-            for l in landlords:
-                ldict = dict(l)
-                next_due = datetime.strptime(ldict['next_due_date'], '%Y-%m-%d').date()
-                days_left = (next_due - today).days
-                if days_left <= 7 and days_left >= 0:
-                    upcoming.append(ldict)
-            if upcoming:
-                st.warning(f"⚠️ {len(upcoming)} {t('landlords')} due within 7 days")
-                for u in upcoming:
-                    st.markdown(f"- **{u['name']}** – {u['property']}: {format_currency(u['monthly_rent'], 'USD')} due on {u['next_due_date']}")
-            else:
-                st.success(f"No immediate {t('landlords')} due")
-            df_landlords = pd.DataFrame([dict(l) for l in landlords])
-            st.dataframe(df_landlords[['name', 'property', 'monthly_rent', 'next_due_date']], use_container_width=True)
-            with st.expander(f"💰 {t('record_payment')}"):
-                selected = st.selectbox(t('landlord_name'), [l['name'] for l in landlords])
-                payment_date = st.date_input(t('date'), datetime.now())
-                amount = st.number_input(t('amount_paid'), min_value=0.0, step=100.0)
-                reference = st.text_input(t('reference'))
-                if st.button(t('record_payment')):
-                    landlord = next(l for l in landlords if l['name'] == selected)
-                    with get_db() as conn2:
-                        conn2.execute('INSERT INTO landlord_payments (id, org_id, landlord_id, payment_date, amount, reference) VALUES (?,?,?,?,?,?)',
-                                      (str(uuid.uuid4()), current_org_id(), landlord['id'], payment_date.strftime('%Y-%m-%d'), amount, sanitise(reference)))
-                        new_due = payment_date.replace(day=landlord['due_day']) + timedelta(days=30)
-                        if new_due.day != landlord['due_day']:
-                            new_due = new_due.replace(day=1) + timedelta(days=landlord['due_day']-1)
-                        conn2.execute('UPDATE landlords SET last_paid_date=?, next_due_date=? WHERE id=?',
-                                      (payment_date.strftime('%Y-%m-%d'), new_due.strftime('%Y-%m-%d'), landlord['id']))
-                        conn2.commit()
-                    st.success(t('payment_recorded'))
-                    st.rerun()
-        else:
-            st.info(t('no_receipts'))
-
-def capex_projects_module():
-    st.markdown(f"## 🏗️ {t('capex')}")
-    with st.expander(f"➕ {t('new_capex_project')}"):
-        with st.form("new_capex"):
-            proj_name = st.text_input(t('project_name'))
-            budget = st.number_input(t('total_budget'), min_value=0.0, step=10000.0)
-            start_date = st.date_input(t('start_date'), datetime.now())
-            end_date = st.date_input(t('expected_end_date'), datetime.now() + timedelta(days=90))
-            notes = st.text_area(t('notes'))
-            if st.form_submit_button(t('create_project')):
-                pid = str(uuid.uuid4())
-                with get_db() as conn:
-                    conn.execute('INSERT INTO capex_projects (id, org_id, project_name, budget, spent_to_date, start_date, expected_end_date, status, progress_percent, notes) VALUES (?,?,?,?,?,?,?,?,?,?)',
-                                 (pid, current_org_id(), sanitise(proj_name), budget, 0, start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'), "Planning", 0, sanitise(notes)))
-                    conn.commit()
-                st.success(t('project_created'))
-                st.rerun()
-    with get_db() as conn:
-        projects = conn.execute('SELECT * FROM capex_projects WHERE org_id=? ORDER BY start_date DESC', (current_org_id(),)).fetchall()
-        if projects:
-            for proj in projects:
-                p = dict(proj)
-                with st.expander(f"📐 {p['project_name']} – {p['status']} ({p['progress_percent']}%)"):
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        st.metric(t('total_budget'), format_currency(p['budget'], 'USD'))
-                        st.metric(t('total_spent'), format_currency(p['spent_to_date'], 'USD'))
-                    with col2:
-                        st.progress(p['progress_percent']/100, text=f"{t('progress')}: {p['progress_percent']}%")
-                    st.caption(f"{t('start_date')}: {p['start_date']} | {t('expected_end_date')}: {p['expected_end_date']}")
-                    with st.form(key=f"expense_{p['id']}"):
-                        expense_date = st.date_input(t('expense_date'), datetime.now())
-                        expense_amount = st.number_input(t('amount'), min_value=0.0, step=100.0)
-                        expense_category = st.selectbox(t('category'), ["Equipment", "Construction", "Consulting", "Software", "Other"])
-                        vendor = st.text_input(t('vendor'))
-                        if st.form_submit_button(t('record_expense')):
-                            with get_db() as conn2:
-                                conn2.execute('INSERT INTO capex_expenses (id, org_id, project_id, expense_date, amount, category, vendor) VALUES (?,?,?,?,?,?,?)',
-                                              (str(uuid.uuid4()), current_org_id(), p['id'], expense_date.strftime('%Y-%m-%d'), expense_amount, expense_category, sanitise(vendor)))
-                                new_spent = p['spent_to_date'] + expense_amount
-                                new_progress = int((new_spent / p['budget']) * 100) if p['budget'] > 0 else 0
-                                conn2.execute('UPDATE capex_projects SET spent_to_date=?, progress_percent=? WHERE id=?', (new_spent, new_progress, p['id']))
-                                conn2.commit()
-                            st.success(t('expense_recorded'))
-                            st.rerun()
-        else:
-            st.info(t('no_receipts'))
-
-def petty_cash_module():
-    st.markdown(f"## 💵 {t('petty_cash')}")
-    with st.expander(f"➕ {t('new_petty_cash_fund')}"):
-        with st.form("new_fund"):
-            fund_name = st.text_input(t('fund_name'), "Office Petty Cash")
-            initial_balance = st.number_input(t('initial_balance'), min_value=0.0, step=500.0)
-            custodian = st.text_input(t('custodian'))
-            if st.form_submit_button(t('create_fund')):
-                fid = str(uuid.uuid4())
-                with get_db() as conn:
-                    conn.execute('INSERT INTO petty_cash_funds (id, org_id, fund_name, initial_balance, current_balance, custodian, last_reconciled) VALUES (?,?,?,?,?,?,?)',
-                                 (fid, current_org_id(), sanitise(fund_name), initial_balance, initial_balance, sanitise(custodian), datetime.now().isoformat()))
-                    conn.commit()
-                st.success(t('fund_created'))
-                st.rerun()
-    with get_db() as conn:
-        funds = conn.execute('SELECT * FROM petty_cash_funds WHERE org_id=?', (current_org_id(),)).fetchall()
-        if funds:
-            for fund in funds:
-                f = dict(fund)
-                with st.expander(f"💰 {f['fund_name']} – {t('current_balance')}: {format_currency(f['current_balance'], 'USD')} ({t('custodian')}: {f['custodian']})"):
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        tx_type = st.selectbox(t('transaction_type'), ["Expense", "Top-up"], key=f"type_{f['id']}")
-                        amount = st.number_input(t('amount'), min_value=0.0, step=10.0, key=f"amt_{f['id']}")
-                        category = st.text_input(t('category'), key=f"cat_{f['id']}")
-                    with col2:
-                        description = st.text_area(t('description'), key=f"desc_{f['id']}")
-                        receipt = st.file_uploader(t('receipt_optional'), type=['jpg','png','pdf'], key=f"rec_{f['id']}")
-                    if st.button(t('record_transaction'), key=f"btn_{f['id']}"):
-                        if receipt:
-                            ok, msg = validate_file_upload(receipt, max_size_mb=5)
-                            if not ok:
-                                st.error(msg)
-                                continue
-                        receipt_id = None
-                        if receipt:
-                            receipt_data = receipt.read()
-                            doc_id = str(uuid.uuid4())
-                            with get_db() as conn2:
-                                conn2.execute('INSERT INTO documents (id, org_id, filename, file_data, content_type, uploaded_at) VALUES (?,?,?,?,?,?)',
-                                              (doc_id, current_org_id(), receipt.name, receipt_data, receipt.type, datetime.now().isoformat()))
-                                receipt_id = doc_id
-                        with get_db() as conn2:
-                            tx_id = str(uuid.uuid4())
-                            conn2.execute('INSERT INTO petty_cash_transactions (id, org_id, fund_id, transaction_date, amount, type, category, description, receipt_id, approved_by) VALUES (?,?,?,?,?,?,?,?,?,?)',
-                                          (tx_id, current_org_id(), f['id'], datetime.now().strftime('%Y-%m-%d'), amount, tx_type, sanitise(category), sanitise(description), receipt_id, st.session_state.user['email']))
-                            if tx_type == "Expense":
-                                new_bal = f['current_balance'] - amount
-                            else:
-                                new_bal = f['current_balance'] + amount
-                            conn2.execute('UPDATE petty_cash_funds SET current_balance=?, last_reconciled=? WHERE id=?', (new_bal, datetime.now().isoformat(), f['id']))
-                            conn2.commit()
-                        st.success(t('transaction_recorded'))
-                        st.rerun()
-                    with get_db() as conn2:
-                        txs = conn2.execute('SELECT transaction_date, amount, type, category, description FROM petty_cash_transactions WHERE fund_id=? ORDER BY transaction_date DESC LIMIT 10', (f['id'],)).fetchall()
-                        if txs:
-                            st.markdown(f"**{t('recent_transactions')}**")
-                            st.dataframe(pd.DataFrame([dict(t) for t in txs]), use_container_width=True)
-        else:
-            st.info(t('no_receipts'))
-
-# ==================== NEW CAMPAIGN FLIGHTING MODULE ====================
-def campaign_flighting_module():
-    st.markdown(f"## 🎯 {t('campaign_flighting')}")
-    st.markdown(f"*{t('campaign_flighting')}*")
-    
-    # Microsoft Teams integration – get webhook URL from organization settings
-    with get_db() as conn:
-        org = conn.execute('SELECT teams_webhook FROM organizations WHERE id = ?', (current_org_id(),)).fetchone()
-        teams_webhook = org['teams_webhook'] if org else None
-    
-    # Add new campaign project
-    with st.expander(f"➕ {t('add_project')}"):
-        with st.form("add_campaign"):
-            project_name = st.text_input(t('project_name'))
-            client = st.text_input(t('client'))
-            billboard_size = st.selectbox(t('billboard_size'), ["Small", "Medium", "Large", "Extra Large"])
-            site = st.text_input(t('site'))
-            due_date = st.date_input(t('due_date'), datetime.now() + timedelta(days=7))
-            notes = st.text_area(t('notes'))
-            send_to_teams = st.checkbox(t('send_to_teams'), value=bool(teams_webhook))
-            submitted = st.form_submit_button(t('add_project'))
-            if submitted:
-                project_id = str(uuid.uuid4())
-                with get_db() as conn2:
-                    conn2.execute('''INSERT INTO campaign_projects 
-                        (id, org_id, project_name, client, billboard_size, site, due_date, status, created_by, created_at, notes)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
-                        (project_id, current_org_id(), sanitise(project_name), sanitise(client), billboard_size, sanitise(site),
-                         due_date.strftime('%Y-%m-%d'), 'Planned', st.session_state.user['email'], datetime.now().isoformat(), sanitise(notes)))
-                    conn2.commit()
-                st.success(t('record_saved'))
-                # Send to Teams if webhook configured and checkbox true
-                if send_to_teams and teams_webhook:
-                    try:
-                        message = {
-                            "summary": f"New Campaign Project: {project_name}",
-                            "sections": [{
-                                "activityTitle": f"Project: {project_name}",
-                                "activitySubtitle": f"Due: {due_date.strftime('%Y-%m-%d')}",
-                                "facts": [
-                                    {"name": "Client", "value": client},
-                                    {"name": "Billboard Size", "value": billboard_size},
-                                    {"name": "Site", "value": site},
-                                    {"name": "Created by", "value": st.session_state.user['email']}
-                                ],
-                                "text": notes if notes else ""
-                            }]
-                        }
-                        requests.post(teams_webhook, json=message, timeout=5)
-                        st.info("📢 Notification sent to Microsoft Teams")
-                    except Exception as e:
-                        st.warning(f"Could not send to Teams: {e}")
-                st.rerun()
-    
-    # Display projects in calendar view (list sorted by due date)
-    with get_db() as conn:
-        projects = conn.execute('''SELECT * FROM campaign_projects WHERE org_id = ? ORDER BY due_date ASC''', (current_org_id(),)).fetchall()
-        if projects:
-            st.markdown(f"### {t('upcoming_projects')}")
-            df = pd.DataFrame([dict(p) for p in projects])
-            df['due_date_display'] = pd.to_datetime(df['due_date']).dt.strftime('%Y-%m-%d')
-            st.dataframe(df[['project_name', 'client', 'billboard_size', 'site', 'due_date_display', 'status', 'created_by']], use_container_width=True)
-            
-            # Simple calendar table (week view)
-            st.markdown(f"### {t('project_calendar')}")
-            df['week'] = pd.to_datetime(df['due_date']).dt.isocalendar().week
-            for week, group in df.groupby('week'):
-                with st.expander(f"Week {week}"):
-                    for _, row in group.iterrows():
-                        st.markdown(f"**{row['due_date_display']}** – {row['project_name']} (Client: {row['client']}, Site: {row['site']})")
-        else:
-            st.info(t('no_receipts'))
-    
-    # Settings for Teams webhook
-    with st.expander(f"🔧 {t('teams_integration')}"):
-        new_webhook = st.text_input(t('teams_webhook_url'), value=teams_webhook or "", placeholder="https://yourdomain.webhook.office.com/...")
-        if st.button(t('save')):
-            with get_db() as conn:
-                conn.execute('UPDATE organizations SET teams_webhook = ? WHERE id = ?', (new_webhook, current_org_id()))
-                conn.commit()
-            st.success("Webhook saved")
-            st.rerun()
-
-# ==================== LEGAL PAGES ====================
-def terms_of_service():
-    st.markdown(f"## {t('terms_of_service')}")
-    st.markdown("""
-    **1. Acceptance of Terms**  
-    By using ARAI Africa, you agree to these terms. If you do not agree, do not use the platform.
-
-    **2. Use of Platform**  
-    You may not use ARAI Africa for any illegal purpose. You are responsible for all data you upload. Prohibited activities include:
-    - Money laundering or terrorist financing (as defined by the Mauritian Financial Intelligence Unit).
-    - Uploading malware or malicious code.
-    - Attempting to reverse‑engineer or hack the platform.
-
-    **3. Intellectual Property**  
-    All software, algorithms, and content are owned by ARAI Africa (Mauritius). You retain ownership of your data.
-
-    **4. Indemnification**  
-    You agree to defend, indemnify, and hold harmless ARAI Africa and its officers from any claims arising from your use of the platform.
-
-    **5. Warranty Disclaimer**  
-    The platform is provided “AS IS” and “AS AVAILABLE” without warranties of merchantability, fitness for a particular purpose, or non‑infringement.
-
-    **6. Limitation of Liability**  
-    To the maximum extent permitted by law, ARAI Africa’s total liability shall not exceed the fees paid by you (or $100 if no fees). In no event shall ARAI Africa be liable for indirect, incidental, or consequential damages.
-
-    **7. Force Majeure**  
-    ARAI Africa is not liable for delays or failures caused by events beyond its reasonable control (e.g., natural disasters, government actions, internet outages).
-
-    **8. Governing Law & Dispute Resolution**  
-    These terms are governed by the laws of the Republic of Mauritius. Any dispute arising out of or relating to these terms shall be resolved by binding arbitration in Port Louis, Mauritius, in accordance with the Mauritian Arbitration Act 2008. The arbitration shall be conducted in English.
-
-    **9. Data Processing**  
-    You are the data controller; ARAI Africa is the data processor. A separate Data Processing Agreement (DPA) is available upon request.
-
-    **10. Export Controls & Sanctions**  
-    You warrant that you are not located in a country subject to international sanctions (e.g., UN, EU, US OFAC) and will not use the platform in violation of any export control laws.
-
-    **11. Termination**  
-    ARAI Africa may suspend or terminate your access for violation of these terms.
-
-    **12. Changes to Terms**  
-    We may update these terms; continued use constitutes acceptance.
-
-    **13. Regional Expansion**  
-    ARAI Africa is headquartered in Mauritius and operates across the Indian Ocean and pan‑African region. By using the platform, you consent to data being processed in accordance with the laws of Mauritius and any applicable local laws where you operate.
-    """)
-
-def privacy_policy():
-    st.markdown(f"## {t('privacy_policy')}")
-    st.markdown("""
-    **Data Controller & Processor**  
-    You (the customer) are the data controller. ARAI Africa (Mauritius) is the data processor.
-
-    **Data Collected**  
-    - Account information: email, name, role.
-    - Transaction and receipt data (amounts, dates, merchant names).
-    - User activity logs (audit trail).
-
-    **Purpose of Processing**  
-    - To provide reconciliation, AML monitoring, and reporting services.
-    - To improve the platform (anonymised statistics).
-
-    **Legal Basis**  
-    Processing is based on your consent and the performance of our contract, as permitted under the Mauritian Data Protection Act 2017.
-
-    **Data Storage & Security**  
-    Data is stored locally on your server (SQLite database) with encryption at rest (recommended). We do not transfer data to external servers.
-
-    **Data Sharing**  
-    We do not sell or share your data with third parties except:
-    - When required by law (e.g., court order, regulatory request from the Mauritian Financial Services Commission or similar authorities).
-    - With your explicit consent.
-
-    **Data Subject Rights (under Data Protection Act 2017)**  
-    You have the right to:
-    - Access your data.
-    - Rectify inaccurate data.
-    - Erasure (request deletion – available in Settings).
-    - Restrict processing.
-    - Data portability (contact support).
-
-    **Data Breach Notification**  
-    In the event of a data breach, we will notify affected users within 72 hours as required by the Mauritian Data Protection Act 2017 and similar laws in other African jurisdictions where we operate.
-
-    **Cookies & Tracking**  
-    ARAI Africa uses only essential session storage (no third‑party cookies). No tracking for advertising.
-
-    **Children’s Privacy**  
-    The platform is not intended for persons under 18. We do not knowingly collect data from minors.
-
-    **Retention**  
-    Financial records are retained for 7 years to comply with banking and AML regulations (e.g., Bank of Mauritius, CBK, CBN, SARB). After 7 years, data is deleted.
-
-    **International Transfers**  
-    Data is stored on your own server; no international transfer by default. If you operate across borders, you are responsible for compliance with local data protection laws.
-
-    **Contact**  
-    For privacy concerns or to exercise your rights, email: privacy@arai.africa.
-
-    **Complaints**  
-    You may lodge a complaint with the Mauritian Data Protection Office (DPO) or your local data protection authority.
-
-    **Changes to this Policy**  
-    We will notify users of material changes via the dashboard.
-    """)
-
-def acceptable_use():
-    st.markdown("## Acceptable Use Policy")
-    st.markdown("""
-    You agree not to:
-    - Use ARAI Africa for any illegal activity, including money laundering, terrorist financing, or sanctions evasion.
-    - Upload fraudulent, forged, or misleading receipts or transactions.
-    - Attempt to gain unauthorised access to other organisations’ data.
-    - Reverse‑engineer, decompile, or extract the platform’s source code.
-    - Use automated scripts or bots to overload the platform.
-    - Share your login credentials with unauthorised persons.
-
-    Violation may result in immediate termination and legal action in Mauritius or the relevant jurisdiction.
-    """)
-
-def dpa():
-    st.markdown("## Data Processing Agreement (DPA)")
-    st.markdown("""
-    This DPA supplements the Terms of Service. It applies where ARAI Africa processes personal data on your behalf.
-
-    **1. Subject Matter**  
-    Processing of financial transaction and receipt data for audit/compliance purposes.
-
-    **2. Duration**  
-    For as long as you have an active account plus 7 years retention.
-
-    **3. Nature & Purpose**  
-    Automated reconciliation, AML monitoring, predictive analytics.
-
-    **4. Data Subject Categories**  
-    Your employees, clients, and counterparties as reflected in the data you upload.
-
-    **5. Security Measures**  
-    - Encryption at rest (recommended).
-    - Access controls (role‑based).
-    - Audit logging (already implemented).
-
-    **6. Sub‑processors**  
-    None currently. Any future sub‑processors will be listed here and notified to you.
-
-    **7. Data Subject Rights**  
-    ARAI Africa will assist you in fulfilling data subject requests (access, deletion, rectification) under the Mauritian Data Protection Act 2017 and applicable pan‑African laws.
-
-    **8. Breach Notification**  
-    ARAI Africa will notify you without undue delay (within 72 hours).
-
-    **9. Return or Deletion**  
-    Upon termination, all data is deleted after 7 years or earlier at your request.
-
-    **10. Governing Law**  
-    This DPA is governed by the laws of Mauritius.
-
-    To sign this DPA, contact legal@arai.africa.
-    """)
-
-# ==================== EMAIL VERIFICATION HELPERS ====================
-import random
-
-def generate_verification_code():
-    return str(random.randint(100000, 999999))
-
-def send_verification_email(email, code):
-    subject = "Verify your ARAI Africa account"
-    body = f"Your verification code is: {code}\n\nEnter this code in the app to complete your registration. The code expires in 10 minutes."
-    return send_email_report(email, subject, body)
-
-def register_user_with_verification(org_name, email, name, password):
-    valid, msg = validate_password(password)
-    if not valid:
-        return False, msg, None
-    with get_db() as conn:
-        # Check if user already exists (verified)
-        existing = conn.execute('SELECT id FROM users WHERE email = ?', (email,)).fetchone()
-        if existing:
-            return False, "Email already registered. Please log in.", None
-        # Delete any old pending entry for this email
-        conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
-        code = generate_verification_code()
-        expiry = (datetime.now() + timedelta(minutes=10)).isoformat()
-        conn.execute('''INSERT INTO pending_users (email, org_name, name, password_hash, verification_code, code_expiry, created_at)
-                        VALUES (?,?,?,?,?,?,?)''',
-                     (email, sanitise(org_name), sanitise(name), hash_password(password), code, expiry, datetime.now().isoformat()))
+        doc_id = str(uuid.uuid4())
+        conn.execute('INSERT INTO documents (id, org_id, receipt_id, filename, file_data, content_type, uploaded_at) VALUES (?,?,?,?,?,?,?)',
+                     (doc_id, current_org_id(), None, filename, file_bytes, content_type, datetime.now().isoformat()))
         conn.commit()
-    # Send email
-    if send_verification_email(email, code):
-        return True, "Verification code sent to your email. Please enter it below.", code
-    else:
-        return False, "Failed to send verification email. Check SMTP settings.", None
-
-def verify_and_create_user(email, code):
-    with get_db() as conn:
-        pending = conn.execute('SELECT * FROM pending_users WHERE email = ? AND verification_code = ?', (email, code)).fetchone()
-        if not pending:
-            return False, "Invalid verification code."
-        if datetime.now() > datetime.fromisoformat(pending['code_expiry']):
-            conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
-            return False, "Verification code expired. Please register again."
-        # Create organization and user
-        org_id = str(uuid.uuid4())
-        conn.execute('INSERT INTO organizations (id, name, created_at) VALUES (?,?,?)',
-                     (org_id, pending['org_name'], datetime.now().isoformat()))
-        user_id = str(uuid.uuid4())
-        conn.execute('''INSERT INTO users (id, email, name, password_hash, role, org_id, created_at)
-                        VALUES (?,?,?,?,?,?,?)''',
-                     (user_id, email, pending['name'], pending['password_hash'], 'admin', org_id, datetime.now().isoformat()))
-        conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
-        conn.commit()
-        return True, "Account verified. You can now log in."
-
-# ==================== DASHBOARD & LOGIN ====================
-def luxury_dashboard():
-    st.markdown(f"""
-    <div style="text-align: center; padding: 2rem 0;">
-        <h1 style="font-size: 3rem;">🤖 ARAI Africa</h1>
-        <p style="font-size: 1.2rem; color: #2c5f82;">{t('welcome')}</p>
-        <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics | Operations Management</p>
-        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Mauritius | Serving the Indian Ocean & Pan‑Africa</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.warning(t('legal_disclaimer'))
-    receipts = load_receipts()
-    transactions = load_transactions()
-    total = sum(r['total_amount'] for r in receipts)
-    pending = get_pending_tasks()
-    col1, col2, col3, col4 = st.columns(4)
-    with col1:
-        st.metric(f"📄 {t('receipts')}", len(receipts), help="Total uploaded receipts")
-    with col2:
-        st.metric(f"💰 {t('total_value')}", format_currency(total, st.session_state.display_currency))
-    with col3:
-        st.metric(f"🔄 {t('transactions')}", len(transactions))
-    with col4:
-        st.metric(f"⏳ {t('pending_tasks')}", len(pending))
-    st.markdown("---")
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown(f"### 🔍 {t('recent_receipts')}")
-        if receipts:
-            df = pd.DataFrame(receipts[:5])
-            st.dataframe(df[['merchant', 'total_amount', 'receipt_date']], use_container_width=True)
-        else:
-            st.info(t('no_receipts'))
-    with col2:
-        st.markdown(f"### ⚠️ {t('aml_alerts')}")
-        alerts = aml_monitoring(transactions)
-        if alerts:
-            for a in alerts[:3]:
-                st.warning(a['message'])
-        else:
-            st.success(t('no_active_alerts'))
-    st.markdown("---")
-    st.markdown(f"### 🚀 {t('quick_actions')}")
-    quick_cols = st.columns(5)
-    with quick_cols[0]:
-        if st.button(f"📸 {t('scan_receipt')}", use_container_width=True):
-            st.session_state.active_module = "ocr"
-            st.rerun()
-    with quick_cols[1]:
-        if st.button(f"📁 {t('batch_import')}", use_container_width=True):
-            st.session_state.active_module = "batch"
-            st.rerun()
-    with quick_cols[2]:
-        if st.button(f"🔍 {t('run_audit')}", use_container_width=True):
-            st.session_state.active_module = "audit"
-            st.rerun()
-    with quick_cols[3]:
-        if st.button(f"📋 {t('workflows')}", use_container_width=True):
-            st.session_state.active_module = "workflows"
-            st.rerun()
-    with quick_cols[4]:
-        if st.button(f"📊 {t('sales_monitor')}", use_container_width=True):
-            st.session_state.active_module = "sales_monitor"
-            st.rerun()
-
-def luxury_login():
-    st.markdown(f"""
-    <div style="text-align: center; padding: 3rem 0;">
-        <h1 style="font-size: 4rem;">🤖 ARAI Africa</h1>
-        <p style="font-size: 1.5rem; color: #2c5f82;">{t('welcome')}</p>
-        <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics</p>
-        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Mauritius | Serving the Indian Ocean & Pan‑Africa</p>
-    </div>
-    """, unsafe_allow_html=True)
-    col1, col2, col3 = st.columns([1, 2, 1])
-    with col2:
-        st.warning(t('legal_disclaimer'))
-        
-        tab1, tab2 = st.tabs(["🔐 Sign In", "📝 Create Account"])
-        
-        with tab1:
-            st.markdown("### Sign In")
-            email = st.text_input(t('email'), key="login_email")
-            password = st.text_input(t('password'), type="password", key="login_password")
-            with st.expander(t('view_terms')):
-                terms_of_service()
-            with st.expander(t('view_privacy')):
-                privacy_policy()
-            
-            if st.button(t('sign_in'), use_container_width=True, key="login_button"):
-                # Demo admin login
-                if email == "admin@arai.africa" and password == "admin123":
-                    st.session_state.user = {'email': email, 'name': 'Admin', 'org_id': 'default_org'}
-                    st.session_state.user_role = 'admin'
-                    with get_db() as conn:
-                        user = conn.execute('SELECT consent_given FROM users WHERE email = ?', (email,)).fetchone()
-                        if user and user['consent_given']:
-                            st.rerun()
-                        else:
-                            st.session_state.consent_needed = True
-                            st.rerun()
-                else:
-                    # Normal user
-                    with get_db() as conn:
-                        user = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
-                        if user and user['password_hash'] == hash_password(password):
-                            st.session_state.user = {'email': user['email'], 'name': user['name'], 'org_id': user['org_id']}
-                            st.session_state.user_role = user['role']
-                            if user['consent_given']:
-                                st.rerun()
-                            else:
-                                st.session_state.consent_needed = True
-                                st.rerun()
-                        else:
-                            st.error("Invalid email or password")
-        
-        with tab2:
-            st.markdown("### Create New Account")
-            org_name = st.text_input("Organization Name", key="reg_org")
-            reg_name = st.text_input("Your Full Name", key="reg_name")
-            reg_email = st.text_input(t('email'), key="reg_email")
-            reg_password = st.text_input(t('password'), type="password", key="reg_password")
-            reg_confirm = st.text_input("Confirm Password", type="password", key="reg_confirm")
-            with st.expander(t('view_terms')):
-                terms_of_service()
-            with st.expander(t('view_privacy')):
-                privacy_policy()
-            
-            if st.button("Send Verification Code", use_container_width=True, key="send_code"):
-                if reg_password != reg_confirm:
-                    st.error("Passwords do not match.")
-                elif not org_name or not reg_name or not reg_email:
-                    st.error("All fields are required.")
-                else:
-                    success, msg, code = register_user_with_verification(org_name, reg_email, reg_name, reg_password)
-                    if success:
-                        st.session_state.pending_verification_email = reg_email
-                        st.session_state.pending_verification_code_expected = code
-                        st.success(msg)
-                    else:
-                        st.error(msg)
-            
-            if 'pending_verification_email' in st.session_state:
-                st.markdown("### Verify Your Email")
-                entered_code = st.text_input("Enter the 6-digit code sent to your email", key="verify_code")
-                if st.button("Verify & Activate Account", key="verify_button"):
-                    success, msg = verify_and_create_user(st.session_state.pending_verification_email, entered_code)
-                    if success:
-                        st.success(msg)
-                        del st.session_state.pending_verification_email
-                        del st.session_state.pending_verification_code_expected
-                        st.info("You can now log in with your email and password.")
-                        st.rerun()
-                    else:
-                        st.error(msg)
-        
-        st.markdown("---")
-        st.caption("Demo: admin@arai.africa / admin123")
-
-# ==================== SIDEBAR ====================
-def luxury_sidebar():
-    with st.sidebar:
-        st.markdown("""
-        <div style="text-align: center; padding: 1rem 0;">
-            <h2 style="margin:0; color:#1e2a3e;">🤖 ARAI</h2>
-            <p style="color: #2c5f82; margin:0; font-size:0.8rem;">Africa</p>
-        </div>
-        """, unsafe_allow_html=True)
-        st.caption(f"👤 {st.session_state.user['email']}")
-        st.caption(f"🔑 {t('role')}: {st.session_state.user_role.title()}")
-        st.markdown("---")
-        dark_mode = st.toggle(f"🌙 {t('dark_mode')}", value=st.session_state.get('dark_mode', False))
-        if dark_mode != st.session_state.get('dark_mode', False):
-            st.session_state.dark_mode = dark_mode
-            st.rerun()
-        # Language selector – 5 languages
-        lang_sel = st.selectbox(f"🌐 {t('language')}", 
-                                ['en', 'fr', 'pt', 'sw', 'ar'],
-                                format_func=lambda x: {'en':'English', 'fr':'Français', 'pt':'Português', 'sw':'Kiswahili', 'ar':'العربية'}[x],
-                                index=['en','fr','pt','sw','ar'].index(st.session_state.get('language','en')))
-        if lang_sel != st.session_state.get('language', 'en'):
-            st.session_state.language = lang_sel
-            with get_db() as conn:
-                conn.execute('UPDATE users SET language = ? WHERE email = ?', (lang_sel, st.session_state.user['email']))
-                conn.commit()
-            st.rerun()
-        st.caption(f"{t('current_language')}: {lang_sel.upper()}")
-        st.markdown("---")
-        modules = [
-            ("🏠", "dashboard", t('dashboard')),
-            ("📸", "ocr", t('receipt_ocr')),
-            ("📁", "batch", t('batch_import')),
-            ("🔍", "similarity", t('similarity')),
-            ("🎯", "predictive", t('predictive')),
-            ("📋", "workflows", t('workflows')),
-            ("🔌", "integrations", t('integrations')),
-            ("📱", "mobile", t('mobile_money')),
-            ("💳", "gateways", t('gateways')),
-            ("👛", "multiwallet", t('multi_wallet')),
-            ("📊", "tax", t('tax_intel')),
-            ("🕵️", "audit", t('continuous_audit')),
-            ("📋", "aml", t('aml_cft')),
-            ("🏛️", "regulatory", t('regulatory')),
-            ("📚", "compliance", t('compliance_kb')),
-            ("🪙", "crypto", t('crypto')),
-            ("📊", "graph", t('graph_fraud')),
-            ("🔎", "search", t('compliance_search')),
-            ("📄", "xml", t('xml_export')),
-            ("📎", "docs", t('documents')),
-            ("👥", "activity", t('user_activity')),
-            ("⚙️", "settings", t('settings')),
-            ("ℹ️", "help", t('help')),
-            ("⚖️", "terms", t('terms_of_service')),
-            ("🔒", "privacy", t('privacy_policy')),
-            ("📜", "acceptable_use", "Acceptable Use"),
-            ("📄", "dpa", "Data Processing Agreement (DPA)"),
-            ("🧪", "am_header", t('am_testing')),
-            ("📊", "sales_monitor", t('sales_monitor')),
-            ("📈", "business_dev", t('business_dev')),
-            ("🏢", "landlords", t('landlords')),
-            ("🎯", "campaign", t('flighting')),
-            ("🏗️", "capex", t('capex')),
-            ("💵", "petty_cash", t('petty_cash')),
-        ]
-        for icon, mod_id, label in modules:
-            if mod_id == "am_header":
-                st.markdown(f"### {label}")
-                continue
-            if st.button(f"{icon} {label}", use_container_width=True, key=f"menu_{mod_id}"):
-                st.session_state.active_module = mod_id
-                st.rerun()
-        st.markdown("---")
-        receipts = load_receipts()
-        st.metric(t('receipts'), len(receipts))
-        total_spent = sum(r.get('total_amount', 0) for r in receipts)
-        st.metric(t('total_spent'), format_currency(total_spent, st.session_state.display_currency))
-        st.metric(t('transactions'), len(load_transactions()))
-
-# ==================== AUTHENTICATION ====================
-def hash_password(pw):
-    return hashlib.sha256(pw.encode()).hexdigest()
-
-def create_default_org_and_user():
-    with get_db() as conn:
-        org = conn.execute('SELECT id FROM organizations LIMIT 1').fetchone()
-        if not org:
-            org_id = str(uuid.uuid4())
-            conn.execute('INSERT INTO organizations (id, name, created_at) VALUES (?,?,?)',
-                         (org_id, "Default Organization", datetime.now().isoformat()))
-            user_id = str(uuid.uuid4())
-            conn.execute('INSERT INTO users (id, email, name, password_hash, role, org_id, created_at) VALUES (?,?,?,?,?,?,?)',
-                         (user_id, "admin@arai.africa", "Admin", hash_password("admin123"), "admin", org_id, datetime.now().isoformat()))
-            conn.commit()
+    return doc_id
 
 # ==================== CORE CRUD FUNCTIONS ====================
 def add_receipt(merchant, amount, tax, date, filename, category=None, image_base64=None, currency='USD', tags=None, notes=None, tax_deductible=False, split_data=None):
@@ -2401,6 +1525,875 @@ def multi_bank_module():
         for tx in txs: add_transaction(tx)
         st.success(f"Parsed {len(txs)} transactions from {bank}")
 
+# ==================== AM TESTING MODULES (UPDATED) ====================
+def sales_monitoring_module():
+    st.markdown(f"## 📊 {t('sales_monitor')}")
+    with get_db() as conn:
+        count = conn.execute('SELECT COUNT(*) FROM sales_people WHERE org_id=?', (current_org_id(),)).fetchone()[0]
+        if count == 0:
+            default_names = ["Alice Kimani", "Brian Otieno", "Catherine Mwangi", "David Ochieng", "Esther Wanjiku", "Francis Mbugua"]
+            for name in default_names:
+                pid = str(uuid.uuid4())
+                conn.execute('INSERT INTO sales_people (id, org_id, name, target_amount, current_sales, last_updated) VALUES (?,?,?,?,?,?)',
+                             (pid, current_org_id(), name, 100000, 0, datetime.now().isoformat()))
+            conn.commit()
+            st.success(t('default_team_created'))
+    with get_db() as conn:
+        rows = conn.execute('SELECT * FROM sales_people WHERE org_id=?', (current_org_id(),)).fetchall()
+        sales_data = [dict(row) for row in rows]
+    if sales_data:
+        df = pd.DataFrame(sales_data)
+        df['progress'] = (df['current_sales'] / df['target_amount']) * 100
+        st.dataframe(df[['name', 'target_amount', 'current_sales', 'progress']], use_container_width=True)
+        with st.expander(f"➕ {t('add_sales_activity')}"):
+            col1, col2 = st.columns(2)
+            with col1:
+                sales_person = st.selectbox(t('sales_person'), [s['name'] for s in sales_data])
+                amount = st.number_input(t('amount'), min_value=0.0, step=1000.0)
+                client = st.text_input(t('client_name'))
+            with col2:
+                product = st.text_input(t('product_service'))
+                date = st.date_input(t('date'), datetime.now())
+                notes = st.text_area(t('notes'))
+            if st.button(t('record_sale')):
+                sp = next(s for s in sales_data if s['name'] == sales_person)
+                activity_id = str(uuid.uuid4())
+                with get_db() as conn2:
+                    conn2.execute('INSERT INTO sales_activities (id, org_id, sales_person_id, date, amount, client_name, product, notes) VALUES (?,?,?,?,?,?,?,?)',
+                                  (activity_id, current_org_id(), sp['id'], date.strftime('%Y-%m-%d'), amount, sanitise(client), sanitise(product), sanitise(notes)))
+                    conn2.execute('UPDATE sales_people SET current_sales = current_sales + ? WHERE id = ?', (amount, sp['id']))
+                    conn2.commit()
+                st.success(t('sale_recorded'))
+                st.rerun()
+        st.subheader(t('performance_by_sales_person'))
+        fig = px.bar(df, x='name', y='current_sales', color='name', title=t('performance_by_sales_person'))
+        st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.info(t('no_receipts'))
+
+def business_dev_module():
+    st.markdown(f"## 📈 {t('business_dev')}")
+    with st.form("bd_form"):
+        quarter = st.selectbox(t('quarter'), ["Q1", "Q2", "Q3", "Q4"])
+        kpi_name = st.text_input(t('kpi_name'), "Revenue Growth")
+        target = st.number_input(t('target'), min_value=0.0, step=1000.0)
+        achieved = st.number_input(t('achieved'), min_value=0.0, step=1000.0)
+        submitted = st.form_submit_button(t('save_kpi'))
+        if submitted:
+            with get_db() as conn:
+                conn.execute('INSERT OR REPLACE INTO business_dev (id, org_id, quarter, kpi_name, target, achieved, status, last_updated) VALUES (?,?,?,?,?,?,?,?)',
+                             (str(uuid.uuid4()), current_org_id(), quarter, sanitise(kpi_name), target, achieved, 
+                              "On Track" if achieved >= target*0.8 else "Behind", datetime.now().isoformat()))
+                conn.commit()
+            st.success(t('kpi_saved'))
+    with get_db() as conn:
+        rows = conn.execute('SELECT * FROM business_dev WHERE org_id=? ORDER BY quarter', (current_org_id(),)).fetchall()
+        if rows:
+            df = pd.DataFrame([dict(r) for r in rows])
+            st.dataframe(df, use_container_width=True)
+            for _, row in df.iterrows():
+                progress = row['achieved'] / row['target'] if row['target'] > 0 else 0
+                st.progress(min(progress, 1.0), text=f"{row['quarter']} - {row['kpi_name']}: {row['achieved']}/{row['target']} ({progress:.0%})")
+        else:
+            st.info(t('no_receipts'))
+
+def landlord_payments_module():
+    st.markdown(f"## 🏢 {t('landlords')}")
+    st.markdown(f"*{t('landlords')}*")
+    
+    # Upload contract PDF (Manual)
+    with st.expander("📄 Upload Contract PDF (Manual)"):
+        uploaded_pdf = st.file_uploader("Choose PDF contract", type=['pdf'], key="contract_pdf")
+        if uploaded_pdf:
+            ok, msg = validate_file_upload(uploaded_pdf, max_size_mb=10, allowed_types=['application/pdf'])
+            if ok:
+                doc_id = upload_document(uploaded_pdf)
+                extracted = extract_contract_info_from_pdf(uploaded_pdf.read())
+                if extracted:
+                    st.success("Extracted information from PDF")
+                    st.json(extracted)
+                    st.session_state.extracted_contract = extracted
+                else:
+                    st.warning("Could not extract data automatically. Please fill manually.")
+            else:
+                st.error(msg)
+    
+    with st.expander("🔄 Sync from Microsoft Teams"):
+        teams_webhook = st.text_input("Teams Webhook URL (for receiving file notifications)", key="teams_webhook_landlord")
+        if st.button("Fetch Latest Contract from Teams"):
+            file_url = st.text_input("File URL from Teams")
+            if file_url:
+                try:
+                    response = requests.get(file_url, timeout=10)
+                    if response.status_code == 200:
+                        doc_id = upload_document_from_bytes(response.content, "teams_contract.pdf", "application/pdf")
+                        extracted = extract_contract_info_from_pdf(response.content)
+                        st.session_state.extracted_contract = extracted
+                        st.success("Contract imported and extracted")
+                    else:
+                        st.error("Failed to download file")
+                except Exception as e:
+                    st.error(f"Error: {e}")
+    
+    with st.form("add_landlord"):
+        landlord_name = st.text_input(t('landlord_name'), value=st.session_state.get('extracted_contract',{}).get('landlord_name',''))
+        property_name = st.text_input(t('property_name'))
+        monthly_rent = st.number_input(t('monthly_rent'), min_value=0.0, step=500.0,
+                                        value=st.session_state.get('extracted_contract',{}).get('monthly_rent',0.0))
+        due_day = st.number_input(t('due_day'), min_value=1, max_value=31, value=1)
+        contract_sign_date = st.date_input("Contract Sign Date",
+                                           value=datetime.strptime(st.session_state.get('extracted_contract',{}).get('contract_sign_date','2000-01-01'), '%Y-%m-%d') if st.session_state.get('extracted_contract',{}).get('contract_sign_date') else datetime.now())
+        expiry_date = st.date_input("Expiry Date",
+                                    value=datetime.strptime(st.session_state.get('extracted_contract',{}).get('expiry_date','2030-12-31'), '%Y-%m-%d') if st.session_state.get('extracted_contract',{}).get('expiry_date') else datetime.now()+timedelta(days=365))
+        contract_length = st.number_input("Contract Length (months)", min_value=1, step=1,
+                                          value=st.session_state.get('extracted_contract',{}).get('contract_length_months',12))
+        billboard_location = st.text_input("Billboard Location",
+                                           value=st.session_state.get('extracted_contract',{}).get('billboard_location',''))
+        submitted = st.form_submit_button(t('add_landlord'))
+        if submitted:
+            next_due = datetime.now().replace(day=due_day)
+            if next_due < datetime.now():
+                next_due = next_due.replace(month=next_due.month+1)
+            with get_db() as conn:
+                conn.execute('''INSERT INTO landlords 
+                    (id, org_id, name, property, monthly_rent, due_day, next_due_date, active,
+                     expiry_date, contract_length_months, contract_sign_date, billboard_location)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                    (str(uuid.uuid4()), current_org_id(), sanitise(landlord_name), sanitise(property_name),
+                     monthly_rent, due_day, next_due.strftime('%Y-%m-%d'), 1,
+                     expiry_date.strftime('%Y-%m-%d'), contract_length, contract_sign_date.strftime('%Y-%m-%d'),
+                     sanitise(billboard_location)))
+                conn.commit()
+            st.success(t('landlord_added'))
+            st.rerun()
+    
+    with get_db() as conn:
+        landlords = conn.execute('SELECT * FROM landlords WHERE org_id=? AND active=1', (current_org_id(),)).fetchall()
+        if landlords:
+            df = pd.DataFrame([dict(l) for l in landlords])
+            st.dataframe(df[['name', 'property', 'monthly_rent', 'next_due_date', 'expiry_date', 'billboard_location']], use_container_width=True)
+            with st.expander("💰 Record Payment"):
+                selected = st.selectbox(t('landlord_name'), [l['name'] for l in landlords])
+                payment_date = st.date_input(t('date'), datetime.now())
+                amount = st.number_input(t('amount_paid'), min_value=0.0, step=100.0)
+                reference = st.text_input(t('reference'))
+                if st.button(t('record_payment')):
+                    landlord = next(l for l in landlords if l['name'] == selected)
+                    with get_db() as conn2:
+                        conn2.execute('INSERT INTO landlord_payments (id, org_id, landlord_id, payment_date, amount, reference) VALUES (?,?,?,?,?,?)',
+                                      (str(uuid.uuid4()), current_org_id(), landlord['id'], payment_date.strftime('%Y-%m-%d'), amount, sanitise(reference)))
+                        new_due = payment_date.replace(day=landlord['due_day']) + timedelta(days=30)
+                        if new_due.day != landlord['due_day']:
+                            new_due = new_due.replace(day=1) + timedelta(days=landlord['due_day']-1)
+                        conn2.execute('UPDATE landlords SET last_paid_date=?, next_due_date=? WHERE id=?',
+                                      (payment_date.strftime('%Y-%m-%d'), new_due.strftime('%Y-%m-%d'), landlord['id']))
+                        conn2.commit()
+                    st.success(t('payment_recorded'))
+                    st.rerun()
+        else:
+            st.info(t('no_receipts'))
+
+def campaign_flighting_module():
+    st.markdown(f"## 🎯 {t('campaign_flighting')}")
+    st.markdown(f"*{t('campaign_flighting')}*")
+    
+    user_can_edit = st.session_state.user_role in ['admin', 'manager']
+    
+    events = []
+    with get_db() as conn:
+        projects = conn.execute('SELECT project_name, due_date, client, billboard_size, site, id, created_by, editable_by FROM campaign_projects WHERE org_id=?', (current_org_id(),)).fetchall()
+        for p in projects:
+            events.append({
+                "title": p['project_name'],
+                "start": p['due_date'],
+                "end": p['due_date'],
+                "description": f"Client: {p['client']}, Site: {p['site']}, Size: {p['billboard_size']}",
+                "editable": user_can_edit or (p['editable_by'] == st.session_state.user['email']),
+            })
+    calendar_options = {
+        "editable": user_can_edit,
+        "selectable": True,
+        "headerToolbar": {"left": "prev,next today", "center": "title", "right": "dayGridMonth,timeGridWeek"},
+        "slotMinTime": "06:00:00",
+        "slotMaxTime": "20:00:00",
+    }
+    cal = calendar(events=events, options=calendar_options, key="campaign_calendar")
+    if cal and cal.get("eventClick") and user_can_edit:
+        st.info(f"Event clicked: {cal['eventClick']['event']['title']}")
+    
+    if user_can_edit:
+        with st.expander(f"➕ {t('add_project')}"):
+            with st.form("add_campaign"):
+                project_name = st.text_input(t('project_name'))
+                client = st.text_input(t('client'))
+                billboard_size = st.selectbox(t('billboard_size'), ["Small", "Medium", "Large", "Extra Large", "Digital", "Airport", "Mall Transit"])
+                site = st.text_input(t('site'))
+                due_date = st.date_input(t('due_date'), datetime.now() + timedelta(days=7))
+                notes = st.text_area(t('notes'))
+                editable_by = st.text_input("Team Leader Email (who can edit this campaign)", value=st.session_state.user['email'])
+                submitted = st.form_submit_button(t('add_project'))
+                if submitted:
+                    project_id = str(uuid.uuid4())
+                    with get_db() as conn2:
+                        conn2.execute('''INSERT INTO campaign_projects 
+                            (id, org_id, project_name, client, billboard_size, site, due_date, status, created_by, created_at, notes, editable_by)
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                            (project_id, current_org_id(), sanitise(project_name), sanitise(client), billboard_size, sanitise(site),
+                             due_date.strftime('%Y-%m-%d'), 'Planned', st.session_state.user['email'], datetime.now().isoformat(),
+                             sanitise(notes), editable_by))
+                        conn2.commit()
+                    st.success(t('record_saved'))
+                    st.rerun()
+    else:
+        st.info("Only admin or team leaders can add/edit campaigns.")
+
+def capex_projects_module():
+    st.markdown(f"## 🏗️ {t('capex')}")
+    with st.expander(f"➕ {t('new_capex_project')}"):
+        with st.form("new_capex"):
+            proj_name = st.text_input(t('project_name'))
+            budget = st.number_input(t('total_budget'), min_value=0.0, step=10000.0)
+            start_date = st.date_input(t('start_date'), datetime.now())
+            end_date = st.date_input(t('expected_end_date'), datetime.now() + timedelta(days=90))
+            location = st.text_input("Location")
+            size = st.text_input("Size (sqm, etc.)")
+            notes = st.text_area(t('notes'))
+            drawings = st.file_uploader("Upload Drawings (PDF/Images)", type=['pdf','jpg','png','dwg'], accept_multiple_files=True)
+            if st.form_submit_button(t('create_project')):
+                pid = str(uuid.uuid4())
+                with get_db() as conn:
+                    conn.execute('''INSERT INTO capex_projects 
+                        (id, org_id, project_name, budget, spent_to_date, start_date, expected_end_date, status, progress_percent, notes, location, size)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                        (pid, current_org_id(), sanitise(proj_name), budget, 0, start_date.strftime('%Y-%m-%d'),
+                         end_date.strftime('%Y-%m-%d'), "Planning", 0, sanitise(notes), sanitise(location), sanitise(size)))
+                    conn.commit()
+                for drawing in drawings:
+                    upload_document(drawing, receipt_id=pid)
+                st.success(t('project_created'))
+                st.rerun()
+    
+    with get_db() as conn:
+        projects = conn.execute('SELECT * FROM capex_projects WHERE org_id=? ORDER BY start_date DESC', (current_org_id(),)).fetchall()
+        if projects:
+            for proj in projects:
+                p = dict(proj)
+                is_leader = False
+                if p['assigned_team_id']:
+                    team = conn.execute('SELECT leader_email FROM project_teams WHERE id=? AND org_id=?', (p['assigned_team_id'], current_org_id())).fetchone()
+                    if team and team['leader_email'] == st.session_state.user['email']:
+                        is_leader = True
+                editable = st.session_state.user_role == 'admin' or is_leader
+                with st.expander(f"📐 {p['project_name']} – {p['status']} ({p['progress_percent']}%)"):
+                    col1, col2 = st.columns(2)
+                    with col1:
+                        st.metric(t('total_budget'), format_currency(p['budget'], 'USD'))
+                        st.metric(t('total_spent'), format_currency(p['spent_to_date'], 'USD'))
+                        st.write(f"**Location:** {p['location']}")
+                        st.write(f"**Size:** {p['size']}")
+                    with col2:
+                        st.progress(p['progress_percent']/100, text=f"{t('progress')}: {p['progress_percent']}%")
+                    st.caption(f"{t('start_date')}: {p['start_date']} | {t('expected_end_date')}: {p['expected_end_date']}")
+                    
+                    if editable:
+                        st.markdown("### Team Assignment")
+                        team_id = p['assigned_team_id']
+                        if team_id:
+                            team = conn.execute('SELECT * FROM project_teams WHERE id=?', (team_id,)).fetchone()
+                            if team:
+                                members = json.loads(team['members']) if team['members'] else []
+                                st.write(f"Team: {team['team_name']}")
+                                st.write(f"Leader: {team['leader_email']}")
+                                st.write(f"Members: {', '.join(members)}")
+                                if st.button("Reassign Team", key=f"reassign_{p['id']}"):
+                                    team_id = None
+                        if not team_id or st.button("Assign New Team"):
+                            with st.form(key=f"assign_team_{p['id']}"):
+                                team_name = st.text_input("Team Name")
+                                leader = st.text_input("Project Manager Email")
+                                members = st.text_area("Team Members (comma separated emails)")
+                                if st.form_submit_button("Assign"):
+                                    new_team_id = str(uuid.uuid4())
+                                    members_list = [m.strip() for m in members.split(',') if m.strip()]
+                                    with get_db() as conn2:
+                                        conn2.execute('''INSERT INTO project_teams (id, org_id, project_id, team_name, leader_email, members, created_at)
+                                                        VALUES (?,?,?,?,?,?,?)''',
+                                                      (new_team_id, current_org_id(), p['id'], sanitise(team_name), leader,
+                                                       json.dumps(members_list), datetime.now().isoformat()))
+                                        conn2.execute('UPDATE capex_projects SET assigned_team_id=? WHERE id=?', (new_team_id, p['id']))
+                                        conn2.commit()
+                                    if leader:
+                                        subject = f"You have been assigned as Project Manager for {p['project_name']}"
+                                        body = f"Dear {leader},\n\nYou are now the project manager for {p['project_name']}. Please log in to ARAI Africa for details.\n\nBest,\nARAI Africa"
+                                        send_email_report(leader, subject, body)
+                                    st.success("Team assigned and email sent")
+                                    st.rerun()
+                    else:
+                        st.info("Only admin or project manager can edit team assignment.")
+                    
+                    with st.form(key=f"expense_{p['id']}"):
+                        expense_date = st.date_input(t('expense_date'), datetime.now())
+                        expense_amount = st.number_input(t('amount'), min_value=0.0, step=100.0)
+                        expense_category = st.selectbox(t('category'), ["Equipment", "Construction", "Consulting", "Software", "Other"])
+                        vendor = st.text_input(t('vendor'))
+                        if st.form_submit_button(t('record_expense')):
+                            with get_db() as conn2:
+                                conn2.execute('INSERT INTO capex_expenses (id, org_id, project_id, expense_date, amount, category, vendor) VALUES (?,?,?,?,?,?,?)',
+                                              (str(uuid.uuid4()), current_org_id(), p['id'], expense_date.strftime('%Y-%m-%d'), expense_amount, expense_category, sanitise(vendor)))
+                                new_spent = p['spent_to_date'] + expense_amount
+                                new_progress = int((new_spent / p['budget']) * 100) if p['budget'] > 0 else 0
+                                conn2.execute('UPDATE capex_projects SET spent_to_date=?, progress_percent=? WHERE id=?', (new_spent, new_progress, p['id']))
+                                conn2.commit()
+                            st.success(t('expense_recorded'))
+                            st.rerun()
+                    drawings = get_documents(receipt_id=p['id'])
+                    if drawings:
+                        st.markdown("**Drawings**")
+                        for d in drawings:
+                            st.download_button(d['filename'], data=d['file_data'], file_name=d['filename'], key=f"drawing_{d['id']}")
+        else:
+            st.info(t('no_receipts'))
+
+def petty_cash_module():
+    st.markdown(f"## 💵 {t('petty_cash')}")
+    with st.expander(f"➕ {t('new_petty_cash_fund')}"):
+        with st.form("new_fund"):
+            fund_name = st.text_input(t('fund_name'), "Office Petty Cash")
+            initial_balance = st.number_input(t('initial_balance'), min_value=0.0, step=500.0)
+            custodian = st.text_input(t('custodian'))
+            if st.form_submit_button(t('create_fund')):
+                fid = str(uuid.uuid4())
+                with get_db() as conn:
+                    conn.execute('INSERT INTO petty_cash_funds (id, org_id, fund_name, initial_balance, current_balance, custodian, weekly_balance) VALUES (?,?,?,?,?,?,?)',
+                                 (fid, current_org_id(), sanitise(fund_name), initial_balance, initial_balance, sanitise(custodian), initial_balance))
+                    conn.commit()
+                st.success(t('fund_created'))
+                st.rerun()
+    
+    with get_db() as conn:
+        funds = conn.execute('SELECT * FROM petty_cash_funds WHERE org_id=?', (current_org_id(),)).fetchall()
+        if funds:
+            for fund in funds:
+                f = dict(fund)
+                with st.expander(f"💰 {f['fund_name']} – {t('current_balance')}: {format_currency(f['current_balance'], 'USD')} ({t('custodian')}: {f['custodian']})"):
+                    weekly_balance = st.number_input("Weekly Balance", value=f['weekly_balance'] or f['current_balance'], key=f"weekly_{f['id']}")
+                    if st.button("Update Weekly Balance", key=f"update_weekly_{f['id']}"):
+                        with get_db() as conn2:
+                            conn2.execute('UPDATE petty_cash_funds SET weekly_balance=? WHERE id=?', (weekly_balance, f['id']))
+                            conn2.commit()
+                        st.success("Weekly balance updated")
+                    
+                    col1, col2 = st.columns(2)
+                    with col1:
+                        tx_type = st.selectbox(t('transaction_type'), ["Expense", "Top-up"], key=f"type_{f['id']}")
+                        amount = st.number_input(t('amount'), min_value=0.0, step=10.0, key=f"amt_{f['id']}")
+                        category = st.text_input(t('category'), key=f"cat_{f['id']}")
+                    with col2:
+                        description = st.text_area(t('description'), key=f"desc_{f['id']}")
+                        receipt = st.file_uploader(t('receipt_optional'), type=['jpg','png','pdf'], key=f"rec_{f['id']}")
+                        prd = st.file_uploader("Purchase Request Document (PRD)", type=['pdf','doc','docx'], key=f"prd_{f['id']}")
+                        prd_status = st.selectbox("PRD Status", ["Pending", "Approved", "Rejected"], key=f"prd_status_{f['id']}")
+                        ops_approval = st.checkbox("Operations Approval", key=f"ops_{f['id']}")
+                    if st.button(t('record_transaction'), key=f"btn_{f['id']}"):
+                        receipt_id = None
+                        if receipt:
+                            ok, msg = validate_file_upload(receipt, max_size_mb=5)
+                            if not ok:
+                                st.error(msg)
+                                continue
+                            receipt_id = upload_document(receipt)
+                        prd_doc_id = None
+                        if prd:
+                            prd_doc_id = upload_document(prd)
+                        with get_db() as conn2:
+                            tx_id = str(uuid.uuid4())
+                            conn2.execute('''INSERT INTO petty_cash_transactions 
+                                (id, org_id, fund_id, transaction_date, amount, type, category, description, receipt_id, approved_by,
+                                 receipts_received, prd_document_id, prd_status, operations_approved)
+                                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                                (tx_id, current_org_id(), f['id'], datetime.now().strftime('%Y-%m-%d'), amount, tx_type,
+                                 sanitise(category), sanitise(description), receipt_id, st.session_state.user['email'],
+                                 1 if receipt else 0, prd_doc_id, prd_status, 1 if ops_approval else 0))
+                            if tx_type == "Expense":
+                                new_bal = f['current_balance'] - amount
+                            else:
+                                new_bal = f['current_balance'] + amount
+                            conn2.execute('UPDATE petty_cash_funds SET current_balance=?, last_reconciled=? WHERE id=?', (new_bal, datetime.now().isoformat(), f['id']))
+                            conn2.commit()
+                        st.success(t('transaction_recorded'))
+                        st.rerun()
+                    
+                    with get_db() as conn2:
+                        txs = conn2.execute('''SELECT transaction_date, amount, type, category, description, receipts_received, prd_status, operations_approved 
+                                              FROM petty_cash_transactions WHERE fund_id=? ORDER BY transaction_date DESC LIMIT 10''', (f['id'],)).fetchall()
+                        if txs:
+                            st.markdown(f"**{t('recent_transactions')}**")
+                            df = pd.DataFrame([dict(t) for t in txs])
+                            st.dataframe(df, use_container_width=True)
+        else:
+            st.info(t('no_receipts'))
+
+# ==================== LEGAL PAGES ====================
+def terms_of_service():
+    st.markdown(f"## {t('terms_of_service')}")
+    st.markdown("""
+    **1. Acceptance of Terms**  
+    By using ARAI Africa, you agree to these terms. If you do not agree, do not use the platform.
+
+    **2. Use of Platform**  
+    You may not use ARAI Africa for any illegal purpose. You are responsible for all data you upload. Prohibited activities include:
+    - Money laundering or terrorist financing (as defined by the Mauritian Financial Intelligence Unit).
+    - Uploading malware or malicious code.
+    - Attempting to reverse‑engineer or hack the platform.
+
+    **3. Intellectual Property**  
+    All software, algorithms, and content are owned by ARAI Africa (Mauritius). You retain ownership of your data.
+
+    **4. Indemnification**  
+    You agree to defend, indemnify, and hold harmless ARAI Africa and its officers from any claims arising from your use of the platform.
+
+    **5. Warranty Disclaimer**  
+    The platform is provided “AS IS” and “AS AVAILABLE” without warranties of merchantability, fitness for a particular purpose, or non‑infringement.
+
+    **6. Limitation of Liability**  
+    To the maximum extent permitted by law, ARAI Africa’s total liability shall not exceed the fees paid by you (or $100 if no fees). In no event shall ARAI Africa be liable for indirect, incidental, or consequential damages.
+
+    **7. Force Majeure**  
+    ARAI Africa is not liable for delays or failures caused by events beyond its reasonable control (e.g., natural disasters, government actions, internet outages).
+
+    **8. Governing Law & Dispute Resolution**  
+    These terms are governed by the laws of the Republic of Mauritius. Any dispute arising out of or relating to these terms shall be resolved by binding arbitration in Port Louis, Mauritius, in accordance with the Mauritian Arbitration Act 2008. The arbitration shall be conducted in English.
+
+    **9. Data Processing**  
+    You are the data controller; ARAI Africa is the data processor. A separate Data Processing Agreement (DPA) is available upon request.
+
+    **10. Export Controls & Sanctions**  
+    You warrant that you are not located in a country subject to international sanctions (e.g., UN, EU, US OFAC) and will not use the platform in violation of any export control laws.
+
+    **11. Termination**  
+    ARAI Africa may suspend or terminate your access for violation of these terms.
+
+    **12. Changes to Terms**  
+    We may update these terms; continued use constitutes acceptance.
+
+    **13. Regional Expansion**  
+    ARAI Africa is headquartered in Mauritius and operates across the Indian Ocean and pan‑African region. By using the platform, you consent to data being processed in accordance with the laws of Mauritius and any applicable local laws where you operate.
+    """)
+
+def privacy_policy():
+    st.markdown(f"## {t('privacy_policy')}")
+    st.markdown("""
+    **Data Controller & Processor**  
+    You (the customer) are the data controller. ARAI Africa (Mauritius) is the data processor.
+
+    **Data Collected**  
+    - Account information: email, name, role.
+    - Transaction and receipt data (amounts, dates, merchant names).
+    - User activity logs (audit trail).
+
+    **Purpose of Processing**  
+    - To provide reconciliation, AML monitoring, and reporting services.
+    - To improve the platform (anonymised statistics).
+
+    **Legal Basis**  
+    Processing is based on your consent and the performance of our contract, as permitted under the Mauritian Data Protection Act 2017.
+
+    **Data Storage & Security**  
+    Data is stored locally on your server (SQLite database) with encryption at rest (recommended). We do not transfer data to external servers.
+
+    **Data Sharing**  
+    We do not sell or share your data with third parties except:
+    - When required by law (e.g., court order, regulatory request from the Mauritian Financial Services Commission or similar authorities).
+    - With your explicit consent.
+
+    **Data Subject Rights (under Data Protection Act 2017)**  
+    You have the right to:
+    - Access your data.
+    - Rectify inaccurate data.
+    - Erasure (request deletion – available in Settings).
+    - Restrict processing.
+    - Data portability (contact support).
+
+    **Data Breach Notification**  
+    In the event of a data breach, we will notify affected users within 72 hours as required by the Mauritian Data Protection Act 2017 and similar laws in other African jurisdictions where we operate.
+
+    **Cookies & Tracking**  
+    ARAI Africa uses only essential session storage (no third‑party cookies). No tracking for advertising.
+
+    **Children’s Privacy**  
+    The platform is not intended for persons under 18. We do not knowingly collect data from minors.
+
+    **Retention**  
+    Financial records are retained for 7 years to comply with banking and AML regulations (e.g., Bank of Mauritius, CBK, CBN, SARB). After 7 years, data is deleted.
+
+    **International Transfers**  
+    Data is stored on your own server; no international transfer by default. If you operate across borders, you are responsible for compliance with local data protection laws.
+
+    **Contact**  
+    For privacy concerns or to exercise your rights, email: privacy@arai.africa.
+
+    **Complaints**  
+    You may lodge a complaint with the Mauritian Data Protection Office (DPO) or your local data protection authority.
+
+    **Changes to this Policy**  
+    We will notify users of material changes via the dashboard.
+    """)
+
+def acceptable_use():
+    st.markdown("## Acceptable Use Policy")
+    st.markdown("""
+    You agree not to:
+    - Use ARAI Africa for any illegal activity, including money laundering, terrorist financing, or sanctions evasion.
+    - Upload fraudulent, forged, or misleading receipts or transactions.
+    - Attempt to gain unauthorised access to other organisations’ data.
+    - Reverse‑engineer, decompile, or extract the platform’s source code.
+    - Use automated scripts or bots to overload the platform.
+    - Share your login credentials with unauthorised persons.
+
+    Violation may result in immediate termination and legal action in Mauritius or the relevant jurisdiction.
+    """)
+
+def dpa():
+    st.markdown("## Data Processing Agreement (DPA)")
+    st.markdown("""
+    This DPA supplements the Terms of Service. It applies where ARAI Africa processes personal data on your behalf.
+
+    **1. Subject Matter**  
+    Processing of financial transaction and receipt data for audit/compliance purposes.
+
+    **2. Duration**  
+    For as long as you have an active account plus 7 years retention.
+
+    **3. Nature & Purpose**  
+    Automated reconciliation, AML monitoring, predictive analytics.
+
+    **4. Data Subject Categories**  
+    Your employees, clients, and counterparties as reflected in the data you upload.
+
+    **5. Security Measures**  
+    - Encryption at rest (recommended).
+    - Access controls (role‑based).
+    - Audit logging (already implemented).
+
+    **6. Sub‑processors**  
+    None currently. Any future sub‑processors will be listed here and notified to you.
+
+    **7. Data Subject Rights**  
+    ARAI Africa will assist you in fulfilling data subject requests (access, deletion, rectification) under the Mauritian Data Protection Act 2017 and applicable pan‑African laws.
+
+    **8. Breach Notification**  
+    ARAI Africa will notify you without undue delay (within 72 hours).
+
+    **9. Return or Deletion**  
+    Upon termination, all data is deleted after 7 years or earlier at your request.
+
+    **10. Governing Law**  
+    This DPA is governed by the laws of Mauritius.
+
+    To sign this DPA, contact legal@arai.africa.
+    """)
+
+# ==================== EMAIL VERIFICATION HELPERS ====================
+import random
+
+def generate_verification_code():
+    return str(random.randint(100000, 999999))
+
+def send_verification_email(email, code):
+    subject = "Verify your ARAI Africa account"
+    body = f"Your verification code is: {code}\n\nEnter this code in the app to complete your registration. The code expires in 10 minutes."
+    return send_email_report(email, subject, body)
+
+def register_user_with_verification(org_name, email, name, password):
+    valid, msg = validate_password(password)
+    if not valid:
+        return False, msg, None
+    with get_db() as conn:
+        existing = conn.execute('SELECT id FROM users WHERE email = ?', (email,)).fetchone()
+        if existing:
+            return False, "Email already registered. Please log in.", None
+        conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
+        code = generate_verification_code()
+        expiry = (datetime.now() + timedelta(minutes=10)).isoformat()
+        conn.execute('''INSERT INTO pending_users (email, org_name, name, password_hash, verification_code, code_expiry, created_at)
+                        VALUES (?,?,?,?,?,?,?)''',
+                     (email, sanitise(org_name), sanitise(name), hash_password(password), code, expiry, datetime.now().isoformat()))
+        conn.commit()
+    if send_verification_email(email, code):
+        return True, "Verification code sent to your email. Please enter it below.", code
+    else:
+        return False, "Failed to send verification email. Check SMTP settings.", None
+
+def verify_and_create_user(email, code):
+    with get_db() as conn:
+        pending = conn.execute('SELECT * FROM pending_users WHERE email = ? AND verification_code = ?', (email, code)).fetchone()
+        if not pending:
+            return False, "Invalid verification code."
+        if datetime.now() > datetime.fromisoformat(pending['code_expiry']):
+            conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
+            return False, "Verification code expired. Please register again."
+        org_id = str(uuid.uuid4())
+        conn.execute('INSERT INTO organizations (id, name, created_at) VALUES (?,?,?)',
+                     (org_id, pending['org_name'], datetime.now().isoformat()))
+        user_id = str(uuid.uuid4())
+        conn.execute('''INSERT INTO users (id, email, name, password_hash, role, org_id, created_at)
+                        VALUES (?,?,?,?,?,?,?)''',
+                     (user_id, email, pending['name'], pending['password_hash'], 'admin', org_id, datetime.now().isoformat()))
+        conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
+        conn.commit()
+        return True, "Account verified. You can now log in."
+
+# ==================== DASHBOARD & LOGIN ====================
+def luxury_dashboard():
+    st.markdown(f"""
+    <div style="text-align: center; padding: 2rem 0;">
+        <h1 style="font-size: 3rem;">🤖 ARAI Africa</h1>
+        <p style="font-size: 1.2rem; color: #2c5f82;">{t('welcome')}</p>
+        <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics | Operations Management</p>
+        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Mauritius | Serving the Indian Ocean & Pan‑Africa</p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.warning(t('legal_disclaimer'))
+    receipts = load_receipts()
+    transactions = load_transactions()
+    total = sum(r['total_amount'] for r in receipts)
+    pending = get_pending_tasks()
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.metric(f"📄 {t('receipts')}", len(receipts), help="Total uploaded receipts")
+    with col2:
+        st.metric(f"💰 {t('total_value')}", format_currency(total, st.session_state.display_currency))
+    with col3:
+        st.metric(f"🔄 {t('transactions')}", len(transactions))
+    with col4:
+        st.metric(f"⏳ {t('pending_tasks')}", len(pending))
+    st.markdown("---")
+    col1, col2 = st.columns(2)
+    with col1:
+        st.markdown(f"### 🔍 {t('recent_receipts')}")
+        if receipts:
+            df = pd.DataFrame(receipts[:5])
+            st.dataframe(df[['merchant', 'total_amount', 'receipt_date']], use_container_width=True)
+        else:
+            st.info(t('no_receipts'))
+    with col2:
+        st.markdown(f"### ⚠️ {t('aml_alerts')}")
+        alerts = aml_monitoring(transactions)
+        if alerts:
+            for a in alerts[:3]:
+                st.warning(a['message'])
+        else:
+            st.success(t('no_active_alerts'))
+    st.markdown("---")
+    st.markdown(f"### 🚀 {t('quick_actions')}")
+    quick_cols = st.columns(5)
+    with quick_cols[0]:
+        if st.button(f"📸 {t('scan_receipt')}", use_container_width=True):
+            st.session_state.active_module = "ocr"
+            st.rerun()
+    with quick_cols[1]:
+        if st.button(f"📁 {t('batch_import')}", use_container_width=True):
+            st.session_state.active_module = "batch"
+            st.rerun()
+    with quick_cols[2]:
+        if st.button(f"🔍 {t('run_audit')}", use_container_width=True):
+            st.session_state.active_module = "audit"
+            st.rerun()
+    with quick_cols[3]:
+        if st.button(f"📋 {t('workflows')}", use_container_width=True):
+            st.session_state.active_module = "workflows"
+            st.rerun()
+    with quick_cols[4]:
+        if st.button(f"📊 {t('sales_monitor')}", use_container_width=True):
+            st.session_state.active_module = "sales_monitor"
+            st.rerun()
+
+def luxury_login():
+    st.markdown(f"""
+    <div style="text-align: center; padding: 3rem 0;">
+        <h1 style="font-size: 4rem;">🤖 ARAI Africa</h1>
+        <p style="font-size: 1.5rem; color: #2c5f82;">{t('welcome')}</p>
+        <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics</p>
+        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Mauritius | Serving the Indian Ocean & Pan‑Africa</p>
+    </div>
+    """, unsafe_allow_html=True)
+    col1, col2, col3 = st.columns([1, 2, 1])
+    with col2:
+        st.warning(t('legal_disclaimer'))
+        
+        tab1, tab2 = st.tabs(["🔐 Sign In", "📝 Create Account"])
+        
+        with tab1:
+            st.markdown("### Sign In")
+            email = st.text_input(t('email'), key="login_email")
+            password = st.text_input(t('password'), type="password", key="login_password")
+            with st.expander(t('view_terms')):
+                terms_of_service()
+            with st.expander(t('view_privacy')):
+                privacy_policy()
+            
+            if st.button(t('sign_in'), use_container_width=True, key="login_button"):
+                if email == "admin@arai.africa" and password == "admin123":
+                    st.session_state.user = {'email': email, 'name': 'Admin', 'org_id': 'default_org'}
+                    st.session_state.user_role = 'admin'
+                    with get_db() as conn:
+                        user = conn.execute('SELECT consent_given FROM users WHERE email = ?', (email,)).fetchone()
+                        if user and user['consent_given']:
+                            st.rerun()
+                        else:
+                            st.session_state.consent_needed = True
+                            st.rerun()
+                else:
+                    with get_db() as conn:
+                        user = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
+                        if user and user['password_hash'] == hash_password(password):
+                            st.session_state.user = {'email': user['email'], 'name': user['name'], 'org_id': user['org_id']}
+                            st.session_state.user_role = user['role']
+                            if user['consent_given']:
+                                st.rerun()
+                            else:
+                                st.session_state.consent_needed = True
+                                st.rerun()
+                        else:
+                            st.error("Invalid email or password")
+        
+        with tab2:
+            st.markdown("### Create New Account")
+            org_name = st.text_input("Organization Name", key="reg_org")
+            reg_name = st.text_input("Your Full Name", key="reg_name")
+            reg_email = st.text_input(t('email'), key="reg_email")
+            reg_password = st.text_input(t('password'), type="password", key="reg_password")
+            reg_confirm = st.text_input("Confirm Password", type="password", key="reg_confirm")
+            with st.expander(t('view_terms')):
+                terms_of_service()
+            with st.expander(t('view_privacy')):
+                privacy_policy()
+            
+            if st.button("Send Verification Code", use_container_width=True, key="send_code"):
+                if reg_password != reg_confirm:
+                    st.error("Passwords do not match.")
+                elif not org_name or not reg_name or not reg_email:
+                    st.error("All fields are required.")
+                else:
+                    success, msg, code = register_user_with_verification(org_name, reg_email, reg_name, reg_password)
+                    if success:
+                        st.session_state.pending_verification_email = reg_email
+                        st.session_state.pending_verification_code_expected = code
+                        st.success(msg)
+                    else:
+                        st.error(msg)
+            
+            if 'pending_verification_email' in st.session_state:
+                st.markdown("### Verify Your Email")
+                entered_code = st.text_input("Enter the 6-digit code sent to your email", key="verify_code")
+                if st.button("Verify & Activate Account", key="verify_button"):
+                    success, msg = verify_and_create_user(st.session_state.pending_verification_email, entered_code)
+                    if success:
+                        st.success(msg)
+                        del st.session_state.pending_verification_email
+                        del st.session_state.pending_verification_code_expected
+                        st.info("You can now log in with your email and password.")
+                        st.rerun()
+                    else:
+                        st.error(msg)
+        
+        st.markdown("---")
+        st.caption("Demo: admin@arai.africa / admin123")
+
+# ==================== SIDEBAR ====================
+def luxury_sidebar():
+    with st.sidebar:
+        st.markdown("""
+        <div style="text-align: center; padding: 1rem 0;">
+            <h2 style="margin:0; color:#1e2a3e;">🤖 ARAI</h2>
+            <p style="color: #2c5f82; margin:0; font-size:0.8rem;">Africa</p>
+        </div>
+        """, unsafe_allow_html=True)
+        st.caption(f"👤 {st.session_state.user['email']}")
+        st.caption(f"🔑 {t('role')}: {st.session_state.user_role.title()}")
+        st.markdown("---")
+        dark_mode = st.toggle(f"🌙 {t('dark_mode')}", value=st.session_state.get('dark_mode', False))
+        if dark_mode != st.session_state.get('dark_mode', False):
+            st.session_state.dark_mode = dark_mode
+            st.rerun()
+        lang_sel = st.selectbox(f"🌐 {t('language')}", 
+                                ['en', 'fr', 'pt', 'sw', 'ar'],
+                                format_func=lambda x: {'en':'English', 'fr':'Français', 'pt':'Português', 'sw':'Kiswahili', 'ar':'العربية'}[x],
+                                index=['en','fr','pt','sw','ar'].index(st.session_state.get('language','en')))
+        if lang_sel != st.session_state.get('language', 'en'):
+            st.session_state.language = lang_sel
+            with get_db() as conn:
+                conn.execute('UPDATE users SET language = ? WHERE email = ?', (lang_sel, st.session_state.user['email']))
+                conn.commit()
+            st.rerun()
+        st.caption(f"{t('current_language')}: {lang_sel.upper()}")
+        st.markdown("---")
+        modules = [
+            ("🏠", "dashboard", t('dashboard')),
+            ("📸", "ocr", t('receipt_ocr')),
+            ("📁", "batch", t('batch_import')),
+            ("🔍", "similarity", t('similarity')),
+            ("🎯", "predictive", t('predictive')),
+            ("📋", "workflows", t('workflows')),
+            ("🔌", "integrations", t('integrations')),
+            ("📱", "mobile", t('mobile_money')),
+            ("💳", "gateways", t('gateways')),
+            ("👛", "multiwallet", t('multi_wallet')),
+            ("📊", "tax", t('tax_intel')),
+            ("🕵️", "audit", t('continuous_audit')),
+            ("📋", "aml", t('aml_cft')),
+            ("🏛️", "regulatory", t('regulatory')),
+            ("📚", "compliance", t('compliance_kb')),
+            ("🪙", "crypto", t('crypto')),
+            ("📊", "graph", t('graph_fraud')),
+            ("🔎", "search", t('compliance_search')),
+            ("📄", "xml", t('xml_export')),
+            ("📎", "docs", t('documents')),
+            ("👥", "activity", t('user_activity')),
+            ("⚙️", "settings", t('settings')),
+            ("ℹ️", "help", t('help')),
+            ("⚖️", "terms", t('terms_of_service')),
+            ("🔒", "privacy", t('privacy_policy')),
+            ("📜", "acceptable_use", "Acceptable Use"),
+            ("📄", "dpa", "Data Processing Agreement (DPA)"),
+            ("🧪", "am_header", t('am_testing')),
+            ("📊", "sales_monitor", t('sales_monitor')),
+            ("📈", "business_dev", t('business_dev')),
+            ("🏢", "landlords", t('landlords')),
+            ("🎯", "campaign", t('flighting')),
+            ("🏗️", "capex", t('capex')),
+            ("💵", "petty_cash", t('petty_cash')),
+        ]
+        for icon, mod_id, label in modules:
+            if mod_id == "am_header":
+                st.markdown(f"### {label}")
+                continue
+            if st.button(f"{icon} {label}", use_container_width=True, key=f"menu_{mod_id}"):
+                st.session_state.active_module = mod_id
+                st.rerun()
+        st.markdown("---")
+        receipts = load_receipts()
+        st.metric(t('receipts'), len(receipts))
+        total_spent = sum(r.get('total_amount', 0) for r in receipts)
+        st.metric(t('total_spent'), format_currency(total_spent, st.session_state.display_currency))
+        st.metric(t('transactions'), len(load_transactions()))
+
+# ==================== AUTHENTICATION ====================
+def hash_password(pw):
+    return hashlib.sha256(pw.encode()).hexdigest()
+
+def create_default_org_and_user():
+    with get_db() as conn:
+        org = conn.execute('SELECT id FROM organizations LIMIT 1').fetchone()
+        if not org:
+            org_id = str(uuid.uuid4())
+            conn.execute('INSERT INTO organizations (id, name, created_at) VALUES (?,?,?)',
+                         (org_id, "Default Organization", datetime.now().isoformat()))
+            user_id = str(uuid.uuid4())
+            conn.execute('INSERT INTO users (id, email, name, password_hash, role, org_id, created_at) VALUES (?,?,?,?,?,?,?)',
+                         (user_id, "admin@arai.africa", "Admin", hash_password("admin123"), "admin", org_id, datetime.now().isoformat()))
+            conn.commit()
+
 # ==================== MAIN ====================
 def main():
     init_db()
@@ -2413,10 +2406,12 @@ def main():
         'auto_categorize': True, 'duplicate_detection': True, 'dark_mode': False,
         'user_role': 'admin', 'user': None, 'language': 'en', 'drill': False,
         'real_time': False, 'training': [], 'model': None, 'drafts': {}, 'first_time': True,
-        'current_task': None, 'active_module': 'dashboard', 'consent_given': False
+        'current_task': None, 'active_module': 'dashboard', 'consent_given': False,
+        'extracted_contract': {}
     }
     for key, default in defaults.items():
-        if key not in st.session_state: st.session_state[key] = default
+        if key not in st.session_state:
+            st.session_state[key] = default
     
     # Session timeout (60 minutes)
     if 'last_activity' in st.session_state:
@@ -2451,22 +2446,7 @@ def main():
     </script>
     """, height=0)
     
-    # Check consent for logged-in user (if user exists but consent not given)
-    if st.session_state.user and not st.session_state.consent_given:
-        with get_db() as conn:
-            row = conn.execute('SELECT consent_given FROM users WHERE email = ?', (st.session_state.user['email'],)).fetchone()
-            if row and row['consent_given']:
-                st.session_state.consent_given = True
-            else:
-                st.warning(t('consent_required'))
-                if st.button(t('i_agree')):
-                    with get_db() as conn2:
-                        conn2.execute('UPDATE users SET consent_given = 1 WHERE email = ?', (st.session_state.user['email'],))
-                        conn2.commit()
-                    st.session_state.consent_given = True
-                    st.rerun()
-                return
-    
+    # Check consent for logged-in user
     if not st.session_state.user:
         luxury_login()
         return
