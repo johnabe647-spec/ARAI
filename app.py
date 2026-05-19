@@ -143,6 +143,7 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS capex_expenses (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, project_id TEXT NOT NULL, expense_date TEXT, amount REAL, category TEXT, vendor TEXT, receipt_id TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (project_id) REFERENCES capex_projects(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_funds (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_name TEXT, initial_balance REAL, current_balance REAL, custodian TEXT, last_reconciled TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS petty_cash_transactions (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, fund_id TEXT NOT NULL, transaction_date TEXT, amount REAL, type TEXT, category TEXT, description TEXT, receipt_id TEXT, approved_by TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (fund_id) REFERENCES petty_cash_funds(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS pending_users (email TEXT PRIMARY KEY, org_name TEXT NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, verification_code TEXT NOT NULL, code_expiry TEXT NOT NULL, created_at TEXT NOT NULL)''')
     c.execute('CREATE INDEX IF NOT EXISTS idx_trans_org_date ON transactions(org_id, date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_receipts_org_date ON receipts(org_id, receipt_date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_audit_org_time ON audit_log(org_id, timestamp)')
@@ -168,6 +169,18 @@ def migrate_db():
         org_cols = [row[1] for row in cursor2.fetchall()]
         if 'teams_webhook' not in org_cols:
             conn.execute("ALTER TABLE organizations ADD COLUMN teams_webhook TEXT")
+        # Add pending_users table if not exists (for older DBs)
+        cursor3 = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='pending_users'")
+        if not cursor3.fetchone():
+            conn.execute('''CREATE TABLE pending_users (
+                email TEXT PRIMARY KEY,
+                org_name TEXT NOT NULL,
+                name TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                verification_code TEXT NOT NULL,
+                code_expiry TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )''')
         conn.commit()
 
 @contextmanager
@@ -208,7 +221,7 @@ def validate_file_upload(uploaded_file, max_size_mb=5, allowed_types=None):
         return False, f"Unsupported file type. Allowed: {', '.join(allowed_types)}"
     return True, "OK"
 
-# ==================== MULTI-LANGUAGE SUPPORT (5 languages: EN, FR, PT, SW, AR) ====================
+# ==================== MULTI-LANGUAGE SUPPORT ====================
 TRANSLATIONS = {
     'en': {
         'dashboard': 'Dashboard', 'receipts': 'Receipts', 'transactions': 'Transactions', 'wallets': 'Wallets',
@@ -1028,6 +1041,60 @@ def dpa():
     To sign this DPA, contact legal@arai.africa.
     """)
 
+# ==================== EMAIL VERIFICATION HELPERS ====================
+import random
+
+def generate_verification_code():
+    return str(random.randint(100000, 999999))
+
+def send_verification_email(email, code):
+    subject = "Verify your ARAI Africa account"
+    body = f"Your verification code is: {code}\n\nEnter this code in the app to complete your registration. The code expires in 10 minutes."
+    return send_email_report(email, subject, body)
+
+def register_user_with_verification(org_name, email, name, password):
+    valid, msg = validate_password(password)
+    if not valid:
+        return False, msg, None
+    with get_db() as conn:
+        # Check if user already exists (verified)
+        existing = conn.execute('SELECT id FROM users WHERE email = ?', (email,)).fetchone()
+        if existing:
+            return False, "Email already registered. Please log in.", None
+        # Delete any old pending entry for this email
+        conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
+        code = generate_verification_code()
+        expiry = (datetime.now() + timedelta(minutes=10)).isoformat()
+        conn.execute('''INSERT INTO pending_users (email, org_name, name, password_hash, verification_code, code_expiry, created_at)
+                        VALUES (?,?,?,?,?,?,?)''',
+                     (email, sanitise(org_name), sanitise(name), hash_password(password), code, expiry, datetime.now().isoformat()))
+        conn.commit()
+    # Send email
+    if send_verification_email(email, code):
+        return True, "Verification code sent to your email. Please enter it below.", code
+    else:
+        return False, "Failed to send verification email. Check SMTP settings.", None
+
+def verify_and_create_user(email, code):
+    with get_db() as conn:
+        pending = conn.execute('SELECT * FROM pending_users WHERE email = ? AND verification_code = ?', (email, code)).fetchone()
+        if not pending:
+            return False, "Invalid verification code."
+        if datetime.now() > datetime.fromisoformat(pending['code_expiry']):
+            conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
+            return False, "Verification code expired. Please register again."
+        # Create organization and user
+        org_id = str(uuid.uuid4())
+        conn.execute('INSERT INTO organizations (id, name, created_at) VALUES (?,?,?)',
+                     (org_id, pending['org_name'], datetime.now().isoformat()))
+        user_id = str(uuid.uuid4())
+        conn.execute('''INSERT INTO users (id, email, name, password_hash, role, org_id, created_at)
+                        VALUES (?,?,?,?,?,?,?)''',
+                     (user_id, email, pending['name'], pending['password_hash'], 'admin', org_id, datetime.now().isoformat()))
+        conn.execute('DELETE FROM pending_users WHERE email = ?', (email,))
+        conn.commit()
+        return True, "Account verified. You can now log in."
+
 # ==================== DASHBOARD & LOGIN ====================
 def luxury_dashboard():
     st.markdown(f"""
@@ -1105,39 +1172,85 @@ def luxury_login():
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
         st.warning(t('legal_disclaimer'))
-        st.markdown("### 🔐 Sign In")
-        email = st.text_input(t('email'), value="admin@arai.africa")
-        password = st.text_input(t('password'), type="password", value="admin123")
-        # Show legal documents links before consent
-        with st.expander(t('view_terms')):
-            terms_of_service()
-        with st.expander(t('view_privacy')):
-            privacy_policy()
-        # Consent checkbox
-        if 'consent_given' not in st.session_state:
-            consent = st.checkbox(t('i_agree'))
-            if st.button(t('continue')):
-                if consent:
+        
+        tab1, tab2 = st.tabs(["🔐 Sign In", "📝 Create Account"])
+        
+        with tab1:
+            st.markdown("### Sign In")
+            email = st.text_input(t('email'), key="login_email")
+            password = st.text_input(t('password'), type="password", key="login_password")
+            with st.expander(t('view_terms')):
+                terms_of_service()
+            with st.expander(t('view_privacy')):
+                privacy_policy()
+            
+            if st.button(t('sign_in'), use_container_width=True, key="login_button"):
+                # Demo admin login
+                if email == "admin@arai.africa" and password == "admin123":
+                    st.session_state.user = {'email': email, 'name': 'Admin', 'org_id': 'default_org'}
+                    st.session_state.user_role = 'admin'
                     with get_db() as conn:
-                        conn.execute("UPDATE users SET consent_given = 1 WHERE email = ?", (email,))
-                        conn.commit()
-                    st.session_state.consent_given = True
-                    st.rerun()
+                        user = conn.execute('SELECT consent_given FROM users WHERE email = ?', (email,)).fetchone()
+                        if user and user['consent_given']:
+                            st.rerun()
+                        else:
+                            st.session_state.consent_needed = True
+                            st.rerun()
                 else:
-                    st.error(t('consent_required'))
-            return
-        if st.button(t('sign_in'), use_container_width=True):
-            if email == "admin@arai.africa" and password == "admin123":
-                st.session_state.user = {'email': email, 'name': 'Admin', 'org_id': 'default_org'}
-                st.session_state.user_role = 'admin'
-                if verify_totp(email, ""):
-                    st.rerun()
+                    # Normal user
+                    with get_db() as conn:
+                        user = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
+                        if user and user['password_hash'] == hash_password(password):
+                            st.session_state.user = {'email': user['email'], 'name': user['name'], 'org_id': user['org_id']}
+                            st.session_state.user_role = user['role']
+                            if user['consent_given']:
+                                st.rerun()
+                            else:
+                                st.session_state.consent_needed = True
+                                st.rerun()
+                        else:
+                            st.error("Invalid email or password")
+        
+        with tab2:
+            st.markdown("### Create New Account")
+            org_name = st.text_input("Organization Name", key="reg_org")
+            reg_name = st.text_input("Your Full Name", key="reg_name")
+            reg_email = st.text_input(t('email'), key="reg_email")
+            reg_password = st.text_input(t('password'), type="password", key="reg_password")
+            reg_confirm = st.text_input("Confirm Password", type="password", key="reg_confirm")
+            with st.expander(t('view_terms')):
+                terms_of_service()
+            with st.expander(t('view_privacy')):
+                privacy_policy()
+            
+            if st.button("Send Verification Code", use_container_width=True, key="send_code"):
+                if reg_password != reg_confirm:
+                    st.error("Passwords do not match.")
+                elif not org_name or not reg_name or not reg_email:
+                    st.error("All fields are required.")
                 else:
-                    code = st.text_input(t('totp_code'))
-                    if code and verify_totp(email, code):
+                    success, msg, code = register_user_with_verification(org_name, reg_email, reg_name, reg_password)
+                    if success:
+                        st.session_state.pending_verification_email = reg_email
+                        st.session_state.pending_verification_code_expected = code
+                        st.success(msg)
+                    else:
+                        st.error(msg)
+            
+            if 'pending_verification_email' in st.session_state:
+                st.markdown("### Verify Your Email")
+                entered_code = st.text_input("Enter the 6-digit code sent to your email", key="verify_code")
+                if st.button("Verify & Activate Account", key="verify_button"):
+                    success, msg = verify_and_create_user(st.session_state.pending_verification_email, entered_code)
+                    if success:
+                        st.success(msg)
+                        del st.session_state.pending_verification_email
+                        del st.session_state.pending_verification_code_expected
+                        st.info("You can now log in with your email and password.")
                         st.rerun()
-            else:
-                st.error("Invalid credentials")
+                    else:
+                        st.error(msg)
+        
         st.markdown("---")
         st.caption("Demo: admin@arai.africa / admin123")
 
