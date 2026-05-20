@@ -1,7 +1,7 @@
 """
 brain.py – ARAI Africa's intelligent co‑pilot
 No chromadb, no LangChain – uses OpenAI function calling directly.
-Memory is disabled (only session context).
+Gracefully handles missing API key.
 """
 
 import streamlit as st
@@ -16,7 +16,7 @@ import warnings
 warnings.filterwarnings("ignore")
 
 # ------------------------------------------------------------
-# 1. Live data fetching (same as before)
+# 1. Live data fetching
 # ------------------------------------------------------------
 def get_live_forex(from_curr="USD", to_curr="KES"):
     try:
@@ -155,9 +155,14 @@ tool_map = {
 }
 
 # ------------------------------------------------------------
-# 3. OpenAI client
+# 3. OpenAI client (graceful fallback if key missing)
 # ------------------------------------------------------------
-client = OpenAI(api_key=st.secrets.get("OPENAI_API_KEY", ""))
+openai_api_key = st.secrets.get("OPENAI_API_KEY", "")
+if not openai_api_key:
+    st.warning("⚠️ OpenAI API key is missing. The Brain assistant will be disabled. Please add OPENAI_API_KEY to your secrets.toml file.")
+    client = None
+else:
+    client = OpenAI(api_key=openai_api_key)
 
 # ------------------------------------------------------------
 # 4. Suggestion storage (SQLite only)
@@ -219,7 +224,9 @@ def execute_action(action_name, params=None):
 # 6. Core reasoning with OpenAI function calling
 # ------------------------------------------------------------
 def brain_query_with_actions(user_input, user_id="anonymous"):
-    # No memory – just pass user input directly
+    if client is None:
+        return "⚠️ Brain is unavailable because the OpenAI API key is missing. Please contact your administrator."
+
     messages = [
         {"role": "system", "content": """
 You are ARAI Brain, an assistant inside a financial platform.
@@ -306,7 +313,7 @@ Then suggest that they can request the feature.
         return f"⚠️ Brain error: {str(e)}"
 
 # ------------------------------------------------------------
-# 7. Proactive insights (no memory)
+# 7. Proactive insights
 # ------------------------------------------------------------
 def proactive_insights():
     _, aml_monitoring, load_transactions, add_notification = _safe_import()
@@ -336,6 +343,10 @@ def proactive_insights():
 # 8. Streamlit UI Widget
 # ------------------------------------------------------------
 def render_brain_widget():
+    if client is None:
+        st.error("🧠 Brain is disabled: OpenAI API key not configured. Please add OPENAI_API_KEY to your secrets.toml file.")
+        return
+
     st.markdown("### 🧠 ARAI Brain")
     st.caption("Ask me about finance, your data, or how to use ARAI.")
 
