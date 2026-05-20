@@ -1,7 +1,6 @@
 """
 brain.py – ARAI Africa's intelligent co‑pilot
-Phases 1-3: Live data, action execution, memory, proactive insights.
-Compatible with LangChain >=0.1.0
+No LangChain agents – uses OpenAI function calling directly.
 """
 
 import streamlit as st
@@ -11,12 +10,7 @@ import json
 import uuid
 import sqlite3
 from datetime import datetime
-
-# Correct imports for LangChain >= 0.1.0
-from langchain_openai import ChatOpenAI
-from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_core.tools import Tool
-from langchain.agents import initialize_agent, AgentType
+from openai import OpenAI
 
 import chromadb
 from chromadb.utils import embedding_functions
@@ -24,7 +18,7 @@ import warnings
 warnings.filterwarnings("ignore")
 
 # ------------------------------------------------------------
-# 1. Live data fetching (stocks, forex, crypto, news, search)
+# 1. Live data fetching (same as before)
 # ------------------------------------------------------------
 def get_live_forex(from_curr="USD", to_curr="KES"):
     try:
@@ -84,32 +78,92 @@ def search_web(query):
         return [{"title": "Search failed", "snippet": str(e), "link": ""}]
 
 # ------------------------------------------------------------
-# 2. LLM & Agent Setup
+# 2. Tool definitions for OpenAI function calling
 # ------------------------------------------------------------
-llm = ChatOpenAI(
-    model="gpt-3.5-turbo",
-    temperature=0,
-    openai_api_key=st.secrets.get("OPENAI_API_KEY", ""),
-    request_timeout=10
-)
-
 tools = [
-    Tool(name="Forex", func=lambda q: get_live_forex(), description="Get live exchange rate."),
-    Tool(name="StockPrice", func=lambda s: get_stock_price(s), description="Get stock price."),
-    Tool(name="CryptoPrice", func=lambda c: get_crypto_price(c), description="Get crypto price in USD."),
-    Tool(name="News", func=lambda _: get_africa_news(), description="Latest African financial news."),
-    Tool(name="WebSearch", func=search_web, description="Search the web."),
+    {
+        "type": "function",
+        "function": {
+            "name": "get_live_forex",
+            "description": "Get live exchange rate between two currencies. Default USD to KES.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "from_curr": {"type": "string", "description": "Source currency code, e.g. USD"},
+                    "to_curr": {"type": "string", "description": "Target currency code, e.g. KES"}
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_stock_price",
+            "description": "Get current stock price for a given symbol (e.g., AAPL, SAFCOM.NR).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "symbol": {"type": "string", "description": "Stock ticker symbol"}
+                },
+                "required": ["symbol"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_crypto_price",
+            "description": "Get current crypto price in USD (e.g., bitcoin, ethereum).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "coin_id": {"type": "string", "description": "CoinGecko coin id, e.g. bitcoin, ethereum"}
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_africa_news",
+            "description": "Get latest African financial news headlines.",
+            "parameters": {"type": "object", "properties": {}, "required": []}
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_web",
+            "description": "Search the web for current information.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Search query"}
+                },
+                "required": ["query"]
+            }
+        }
+    }
 ]
 
-agent = initialize_agent(
-    tools, llm,
-    agent=AgentType.ZERO_SHOT_REACT_DESCRIPTION,
-    verbose=False,
-    handle_parsing_errors=True
-)
+# Map tool names to actual functions
+tool_map = {
+    "get_live_forex": get_live_forex,
+    "get_stock_price": get_stock_price,
+    "get_crypto_price": get_crypto_price,
+    "get_africa_news": get_africa_news,
+    "search_web": search_web,
+}
 
 # ------------------------------------------------------------
-# 3. Suggestion storage
+# 3. OpenAI client
+# ------------------------------------------------------------
+client = OpenAI(api_key=st.secrets.get("OPENAI_API_KEY", ""))
+
+# ------------------------------------------------------------
+# 4. Suggestion storage
 # ------------------------------------------------------------
 def store_suggestion(suggestion_text):
     conn = sqlite3.connect("arai_africa.db")
@@ -123,7 +177,7 @@ def store_suggestion(suggestion_text):
     conn.close()
 
 # ------------------------------------------------------------
-# 4. Action execution (calls internal ARAI functions)
+# 5. Action execution (calls internal ARAI functions)
 # ------------------------------------------------------------
 def _safe_import():
     try:
@@ -165,7 +219,7 @@ def execute_action(action_name, params=None):
         return f"Action '{action_name}' not recognized."
 
 # ------------------------------------------------------------
-# 5. Memory (Chroma)
+# 6. Memory (Chroma) – same as before
 # ------------------------------------------------------------
 _chroma_client = None
 _memory_collection = None
@@ -212,49 +266,101 @@ def recall(user_id, query):
     return []
 
 # ------------------------------------------------------------
-# 6. Core reasoning (intent classification)
+# 7. Core reasoning with OpenAI function calling
 # ------------------------------------------------------------
 def brain_query_with_actions(user_input, user_id="anonymous"):
+    # Retrieve past context
     past = recall(user_id, user_input)
     context_prompt = f"Previous relevant conversation: {past}\n" if past else ""
 
-    system_msg = SystemMessage(content="""
-    You are ARAI Brain, an assistant inside a financial platform.
-    - If user wants an action (add receipt, run AML, run audit), respond with JSON: {"action": "action_name", "params": {...}}
-    - If general question, respond with "question: <answer>".
-    - If impossible, respond with "unavailable: <explanation>".
-    Available actions: add_receipt, run_aml, run_audit.
-    For add_receipt, params: merchant, amount, tax, date, currency (optional).
-    """)
-    human_msg = HumanMessage(content=context_prompt + user_input)
+    messages = [
+        {"role": "system", "content": """
+You are ARAI Brain, an assistant inside a financial platform.
+You can answer questions, perform actions, or suggest missing features.
+
+Available actions (call them using function calling):
+- add_receipt: params merchant, amount, tax, date, currency (optional)
+- run_aml: no params
+- run_audit: no params
+
+If the user asks for something not available, respond with: "UNAVAILABLE: explanation"
+Then suggest that they can request the feature.
+"""},
+        {"role": "user", "content": context_prompt + user_input}
+    ]
+
     try:
-        response = llm([system_msg, human_msg]).content.strip()
+        # First, ask the model to decide if it needs to call a tool
+        response = client.chat.completions.create(
+            model="gpt-3.5-turbo",
+            messages=messages,
+            tools=tools,
+            tool_choice="auto",
+            temperature=0
+        )
+        message = response.choices[0].message
+
+        # Handle tool calls
+        if message.tool_calls:
+            for tool_call in message.tool_calls:
+                tool_name = tool_call.function.name
+                args = json.loads(tool_call.function.arguments)
+                if tool_name in tool_map:
+                    result = tool_map[tool_name](**args)
+                    # Append tool result to conversation
+                    messages.append(message)
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": str(result)
+                    })
+            # Second call to get final answer
+            final_response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=messages
+            )
+            return final_response.choices[0].message.content
+
+        # If no tool call, check for internal actions (add_receipt, run_aml, etc.)
+        content = message.content or ""
+        if "UNAVAILABLE:" in content:
+            suggestion = content.replace("UNAVAILABLE:", "").strip()
+            store_suggestion(suggestion)
+            return f"❌ That feature is not yet available. Your suggestion has been noted. Thank you!"
+
+        # Check for action keywords (simple pattern matching)
+        lower_input = user_input.lower()
+        if "add receipt" in lower_input or "add a receipt" in lower_input:
+            # Try to extract info using LLM
+            extraction_prompt = f"Extract merchant, amount, tax, date (YYYY-MM-DD), currency from: {user_input}. Return as JSON."
+            ext_response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=[{"role": "user", "content": extraction_prompt}],
+                response_format={"type": "json_object"}
+            )
+            try:
+                params = json.loads(ext_response.choices[0].message.content)
+                result = execute_action("add_receipt", params)
+                return f"✅ {result}"
+            except:
+                return "⚠️ Could not parse receipt details. Please use the form."
+
+        elif "run aml" in lower_input or "aml check" in lower_input:
+            result = execute_action("run_aml")
+            return f"✅ {result}"
+
+        elif "run audit" in lower_input:
+            result = execute_action("run_audit")
+            return f"✅ {result}"
+
+        # Otherwise return the LLM's answer
+        return content
+
     except Exception as e:
         return f"⚠️ Brain error: {str(e)}"
 
-    if response.startswith("unavailable:"):
-        missing = response.replace("unavailable:", "").strip()
-        store_suggestion(missing)
-        return f"❌ That feature is not yet available. Suggestion noted."
-
-    if response.startswith("{\"action\""):
-        try:
-            action_json = json.loads(response)
-            action_name = action_json.get("action")
-            params = action_json.get("params", {})
-            result = execute_action(action_name, params)
-            return f"✅ {result}"
-        except Exception as e:
-            return f"⚠️ Could not execute action: {str(e)}"
-
-    try:
-        agent_response = agent.run(user_input)
-        return agent_response
-    except Exception as e:
-        return f"⚠️ Brain search failed: {str(e)}"
-
 # ------------------------------------------------------------
-# 7. Proactive insights
+# 8. Proactive insights (same as before)
 # ------------------------------------------------------------
 def proactive_insights():
     _, aml_monitoring, load_transactions, add_notification = _safe_import()
@@ -281,7 +387,7 @@ def proactive_insights():
         pass
 
 # ------------------------------------------------------------
-# 8. Streamlit UI Widget
+# 9. Streamlit UI Widget
 # ------------------------------------------------------------
 def render_brain_widget():
     st.markdown("### 🧠 ARAI Brain")
