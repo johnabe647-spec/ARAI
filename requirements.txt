@@ -17,5 +17,3 @@ openai
 chromadb
 feedparser
 beautifulsoup4
-speech_recognition
-pyttsx3
