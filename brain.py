@@ -1,7 +1,6 @@
 """
 brain.py – ARAI Africa's intelligent co‑pilot
 No chromadb, no LangChain – uses OpenAI function calling directly.
-Gracefully handles missing API key.
 """
 
 import streamlit as st
@@ -16,7 +15,7 @@ import warnings
 warnings.filterwarnings("ignore")
 
 # ------------------------------------------------------------
-# 1. Live data fetching
+# Live data fetching
 # ------------------------------------------------------------
 def get_live_forex(from_curr="USD", to_curr="KES"):
     try:
@@ -76,7 +75,7 @@ def search_web(query):
         return [{"title": "Search failed", "snippet": str(e), "link": ""}]
 
 # ------------------------------------------------------------
-# 2. Tool definitions for OpenAI function calling
+# Tool definitions for OpenAI function calling
 # ------------------------------------------------------------
 tools = [
     {
@@ -155,17 +154,17 @@ tool_map = {
 }
 
 # ------------------------------------------------------------
-# 3. OpenAI client (graceful fallback if key missing)
+# OpenAI client (graceful fallback if key missing)
 # ------------------------------------------------------------
 openai_api_key = st.secrets.get("OPENAI_API_KEY", "")
 if not openai_api_key:
-    st.warning("⚠️ OpenAI API key is missing. The Brain assistant will be disabled. Please add OPENAI_API_KEY to your secrets.toml file.")
+    st.warning("⚠️ OpenAI API key missing. Brain disabled.")
     client = None
 else:
     client = OpenAI(api_key=openai_api_key)
 
 # ------------------------------------------------------------
-# 4. Suggestion storage (SQLite only)
+# Suggestion storage (SQLite only)
 # ------------------------------------------------------------
 def store_suggestion(suggestion_text):
     conn = sqlite3.connect("arai_africa.db")
@@ -179,7 +178,7 @@ def store_suggestion(suggestion_text):
     conn.close()
 
 # ------------------------------------------------------------
-# 5. Action execution (calls internal ARAI functions)
+# Action execution (calls internal ARAI functions)
 # ------------------------------------------------------------
 def _safe_import():
     try:
@@ -221,7 +220,7 @@ def execute_action(action_name, params=None):
         return f"Action '{action_name}' not recognized."
 
 # ------------------------------------------------------------
-# 6. Core reasoning with OpenAI function calling
+# Core reasoning with OpenAI function calling
 # ------------------------------------------------------------
 def brain_query_with_actions(user_input, user_id="anonymous"):
     if client is None:
@@ -254,7 +253,7 @@ Then suggest that they can request the feature.
         )
         message = response.choices[0].message
 
-        # Handle tool calls
+        # Handle tool calls (live data)
         if message.tool_calls:
             for tool_call in message.tool_calls:
                 tool_name = tool_call.function.name
@@ -313,7 +312,7 @@ Then suggest that they can request the feature.
         return f"⚠️ Brain error: {str(e)}"
 
 # ------------------------------------------------------------
-# 7. Proactive insights
+# Proactive insights
 # ------------------------------------------------------------
 def proactive_insights():
     _, aml_monitoring, load_transactions, add_notification = _safe_import()
@@ -340,7 +339,7 @@ def proactive_insights():
         pass
 
 # ------------------------------------------------------------
-# 8. Streamlit UI Widget
+# Streamlit UI Widget
 # ------------------------------------------------------------
 def render_brain_widget():
     if client is None:
