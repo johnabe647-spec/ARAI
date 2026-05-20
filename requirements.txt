@@ -16,3 +16,8 @@ speechrecognition
 pyttsx3
 pdfplumber
 streamlit-calendar
+openai
+langchain
+chromadb
+feedparser
+beautifulsoup4
