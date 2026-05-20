@@ -44,8 +44,6 @@ from xml.dom import minidom
 import warnings
 import threading
 import queue
-import hashlib
-import re
 import feedparser
 from bs4 import BeautifulSoup
 import speech_recognition as sr
@@ -55,6 +53,9 @@ import html
 import pdfplumber
 from streamlit_calendar import calendar
 warnings.filterwarnings('ignore')
+
+# ==================== BRAIN IMPORT ====================
+from brain import render_brain_widget
 
 # ==================== PAGE CONFIG ====================
 st.set_page_config(page_title="ARAI Africa - Intelligence Beyond Numbers", page_icon="🤖", layout="wide", initial_sidebar_state="expanded")
@@ -1229,6 +1230,7 @@ def voice_financial_command():
                 add_notification("Voice Command", "Payment initiated.", "info")
             else:
                 st.warning("Command not recognised. Try 'show cash in Kenya'")
+
 # ==================== CORE UI MODULES ====================
 def similarity_module():
     st.markdown(f"## 🔍 {t('similarity')}")
@@ -2585,6 +2587,8 @@ def luxury_sidebar():
             ("🕸️", "fraud_net", "Fraud Prevention"),
             ("💰", "investment", "Investment Optimizer"),
             ("🎙️", "voice", "Voice Command"),
+            # NEW: Brain assistant
+            ("🧠", "brain", "Brain Assistant"),
         ]
         
         # Add plugin modules if enabled for this organisation
@@ -2667,7 +2671,7 @@ def main():
     
     luxury_sidebar()
     
-    # Build module map (core + plugins + new revolutionary features)
+    # Build module map (core + plugins + brain)
     module_map = {
         'dashboard': luxury_dashboard,
         'ocr': ocr_module,
@@ -2716,6 +2720,8 @@ def main():
         'fraud_net': fraud_prevention_net,
         'investment': treasury_investment_optimizer,
         'voice': voice_financial_command,
+        # BRAIN module
+        'brain': render_brain_widget,
     }
     # Add enabled plugins
     org_id = current_org_id()
