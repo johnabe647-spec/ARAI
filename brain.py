@@ -1,6 +1,7 @@
 """
 brain.py – ARAI Africa's intelligent co‑pilot
 Phases 1-3: Live data, action execution, memory, proactive insights.
+Compatible with LangChain >=0.1.0
 """
 
 import streamlit as st
@@ -10,10 +11,13 @@ import json
 import uuid
 import sqlite3
 from datetime import datetime
-from langchain.chat_models import ChatOpenAI
-from langchain.schema import HumanMessage, SystemMessage
-from langchain.tools import Tool
+
+# Updated imports for LangChain >= 0.1.0
+from langchain_openai import ChatOpenAI
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.tools import Tool
 from langchain.agents import initialize_agent, AgentType
+
 import chromadb
 from chromadb.utils import embedding_functions
 import warnings
@@ -134,7 +138,12 @@ def _safe_import():
         from arai_africa import add_receipt, aml_monitoring, load_transactions, add_notification
         return add_receipt, aml_monitoring, load_transactions, add_notification
     except ImportError:
-        return None, None, None, None
+        # Fallback if main file has a different name
+        try:
+            from app import add_receipt, aml_monitoring, load_transactions, add_notification
+            return add_receipt, aml_monitoring, load_transactions, add_notification
+        except ImportError:
+            return None, None, None, None
 
 def execute_action(action_name, params=None):
     """Execute a known internal action"""
@@ -143,7 +152,6 @@ def execute_action(action_name, params=None):
         return "Action not available (main app functions not imported)."
 
     if action_name == "add_receipt":
-        # Expect params: merchant, amount, tax, date, currency (optional)
         merchant = params.get("merchant", "Unknown")
         amount = float(params.get("amount", 0))
         tax = float(params.get("tax", 0))
@@ -161,19 +169,17 @@ def execute_action(action_name, params=None):
         return f"AML scan complete. Found {len(alerts)} alerts: {alerts[:3]}" if alerts else "No AML alerts found."
 
     elif action_name == "run_audit":
-        # placeholder – you can implement
         return "Audit feature coming soon."
 
     elif action_name == "generate_report":
         return "Report generation not yet implemented."
 
     else:
-        return None, f"Action '{action_name}' not recognized."
+        return f"Action '{action_name}' not recognized."
 
 # ------------------------------------------------------------
 # 5. Memory (Chroma vector DB)
 # ------------------------------------------------------------
-# Initialise persistent Chroma client (stores in ./brain_memory)
 _chroma_client = None
 _memory_collection = None
 
@@ -264,14 +270,6 @@ def brain_query_with_actions(user_input, user_id="anonymous"):
             return f"⚠️ Could not execute action: {str(e)}"
 
     # Otherwise, treat as question and use the agent (live data)
-    if response.startswith("question:"):
-        # Remove the prefix and answer directly if the LLM already answered
-        answer = response.replace("question:", "").strip()
-        # But to get live data, we still call the agent with the original question
-        # Actually, the agent will fetch fresh data. So we ignore the LLM's canned answer.
-        pass
-
-    # Use the agent for full Q&A (with live tools)
     try:
         agent_response = agent.run(user_input)
         return agent_response
@@ -283,7 +281,7 @@ def brain_query_with_actions(user_input, user_id="anonymous"):
 # ------------------------------------------------------------
 def proactive_insights():
     """Check for important events and push notifications"""
-    add_receipt, aml_monitoring, load_transactions, add_notification = _safe_import()
+    _, aml_monitoring, load_transactions, add_notification = _safe_import()
     if add_notification is None:
         return
     try:
