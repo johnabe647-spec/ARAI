@@ -287,7 +287,19 @@ ENGLISH_TRANSLATIONS = {
     'processing_speed': 'Processing Speed',
     'accuracy_rate': 'Accuracy Rate',
     'adoption_rate': 'Adoption Rate',
-    'testimonial': 'Customer Testimonial'
+    'testimonial': 'Customer Testimonial',
+    'employee_budget': '👥 Employee Budget Tracker',
+    'budget_tracker': 'Budget Tracker',
+    'monthly_budget': 'Monthly Budget',
+    'actual_spent': 'Actual Spent',
+    'variance': 'Variance',
+    'clients_acquired': 'Clients Acquired',
+    'commissions': 'Commissions',
+    'select_employee': 'Select Employee',
+    'month': 'Month',
+    'year': 'Year',
+    'record_performance': 'Record Performance',
+    'performance_history': 'Performance History'
 }
 
 # Load translations from JSON file if exists
@@ -318,7 +330,7 @@ def t(key):
     lang = st.session_state.get('language', 'en')
     return TRANSLATIONS.get(lang, {}).get(key, ENGLISH_TRANSLATIONS.get(key, key))
 
-# ==================== TRANSLATION GENERATOR (optional) ====================
+# ==================== TRANSLATION GENERATOR ====================
 def generate_all_translations():
     st.info("Generating translations... This may take a minute.")
     try:
@@ -326,7 +338,6 @@ def generate_all_translations():
     except ImportError:
         st.error("Please install deep-translator: `pip install deep-translator`")
         return False
-    
     target_langs = {'fr': 'french', 'pt': 'portuguese', 'sw': 'swahili', 'ar': 'arabic'}
     new_translations = {'en': ENGLISH_TRANSLATIONS}
     progress_bar = st.progress(0)
@@ -352,7 +363,7 @@ def generate_all_translations():
     st.success("Translations generated successfully! Please refresh the page.")
     return True
 
-# ==================== BRANDING & CUSTOM CSS ====================
+# ==================== BRANDING & CUSTOM CSS (FIXED DARK MODE) ====================
 def apply_luxury_theme():
     if not st.session_state.get('dark_mode', False):
         st.markdown("""
@@ -409,8 +420,11 @@ DB_PATH = "arai_africa.db"
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
+    # Organizations
     c.execute('''CREATE TABLE IF NOT EXISTS organizations (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, teams_webhook TEXT)''')
+    # Users
     c.execute('''CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, org_id TEXT NOT NULL, created_at TEXT NOT NULL, totp_secret TEXT, language TEXT DEFAULT 'en', consent_given INTEGER DEFAULT 0)''')
+    # Receipts
     c.execute('''CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, merchant TEXT NOT NULL, original_merchant TEXT, total_amount REAL, total_amount_usd REAL, tax_amount REAL, tax_amount_usd REAL, receipt_date TEXT, filename TEXT, category TEXT, created_at TEXT, created_by TEXT, confidence TEXT, has_image INTEGER, currency TEXT, tags TEXT, notes TEXT, tax_deductible INTEGER, share_token TEXT, share_count INTEGER, imported INTEGER, workflow_status TEXT, risk_score REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS receipt_images (receipt_id TEXT PRIMARY KEY, image_base64 TEXT, FOREIGN KEY (receipt_id) REFERENCES receipts(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, date TEXT, time TEXT, transaction_type TEXT, amount REAL, sender TEXT, receiver TEXT, reference TEXT, status TEXT, provider TEXT, currency TEXT, risk_score REAL, workflow_status TEXT, wallet TEXT, fee REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
@@ -428,6 +442,7 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS audit_programs (id TEXT PRIMARY KEY, org_id TEXT, client_name TEXT, program_json TEXT, created_at TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS staff_activity (user_email TEXT, date TEXT, hours_logged REAL, tasks_completed INTEGER, PRIMARY KEY (user_email, date))''')
     c.execute('''CREATE TABLE IF NOT EXISTS client_engagement (client_id TEXT, org_id TEXT, last_audit_date TEXT, engagement_frequency TEXT, churn_risk REAL)''')
+    # AM Testing tables
     c.execute('''CREATE TABLE IF NOT EXISTS sales_people (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, email TEXT, region TEXT, target_amount REAL, current_sales REAL DEFAULT 0, last_updated TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS sales_activities (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, sales_person_id TEXT NOT NULL, date TEXT, amount REAL, client_name TEXT, product TEXT, notes TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (sales_person_id) REFERENCES sales_people(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS business_dev (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, quarter TEXT, kpi_name TEXT, target REAL, achieved REAL, status TEXT, last_updated TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
@@ -442,6 +457,7 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS extracted_contracts (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, landlord_id TEXT, pdf_document_id TEXT, extracted_data TEXT, created_at TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS pending_users (email TEXT PRIMARY KEY, org_name TEXT NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, verification_code TEXT NOT NULL, code_expiry TEXT NOT NULL, created_at TEXT NOT NULL)''')
     c.execute('''CREATE TABLE IF NOT EXISTS client_module_config (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, module_name TEXT NOT NULL, enabled INTEGER DEFAULT 1, created_at TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), UNIQUE(org_id, module_name))''')
+    # NEW: module usage tracking
     c.execute('''CREATE TABLE IF NOT EXISTS module_usage (
         org_id TEXT NOT NULL,
         module_name TEXT NOT NULL,
@@ -450,6 +466,30 @@ def init_db():
         PRIMARY KEY (org_id, module_name),
         FOREIGN KEY (org_id) REFERENCES organizations(id)
     )''')
+    # NEW: employee budget tables
+    c.execute('''CREATE TABLE IF NOT EXISTS employees (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        user_id TEXT UNIQUE,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        monthly_budget REAL DEFAULT 0,
+        target_clients INTEGER DEFAULT 0,
+        commission_rate REAL DEFAULT 0,
+        FOREIGN KEY (org_id) REFERENCES organizations(id),
+        FOREIGN KEY (user_id) REFERENCES users(id)
+    )''')
+    c.execute('''CREATE TABLE IF NOT EXISTS employee_performance (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL,
+        month INTEGER,
+        year INTEGER,
+        actual_spent REAL DEFAULT 0,
+        clients_acquired INTEGER DEFAULT 0,
+        commissions_earned REAL DEFAULT 0,
+        FOREIGN KEY (employee_id) REFERENCES employees(id)
+    )''')
+    # Indexes (keeping existing, adding new)
     c.execute('CREATE INDEX IF NOT EXISTS idx_trans_org_date ON transactions(org_id, date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_receipts_org_date ON receipts(org_id, receipt_date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_audit_org_time ON audit_log(org_id, timestamp)')
@@ -465,6 +505,7 @@ def init_db():
 
 def migrate_db():
     with get_db() as conn:
+        # Existing columns additions (keep as before)
         cursor = conn.execute("PRAGMA table_info(users)")
         existing_cols = [row[1] for row in cursor.fetchall()]
         if 'totp_secret' not in existing_cols:
@@ -473,6 +514,7 @@ def migrate_db():
             conn.execute("ALTER TABLE users ADD COLUMN language TEXT DEFAULT 'en'")
         if 'consent_given' not in existing_cols:
             conn.execute("ALTER TABLE users ADD COLUMN consent_given INTEGER DEFAULT 0")
+        # Landlords
         cursor2 = conn.execute("PRAGMA table_info(landlords)")
         landlord_cols = [row[1] for row in cursor2.fetchall()]
         if 'expiry_date' not in landlord_cols:
@@ -487,10 +529,12 @@ def migrate_db():
             conn.execute("ALTER TABLE landlords ADD COLUMN contract_pdf_id TEXT")
         if 'teams_file_url' not in landlord_cols:
             conn.execute("ALTER TABLE landlords ADD COLUMN teams_file_url TEXT")
+        # Campaign projects
         cursor3 = conn.execute("PRAGMA table_info(campaign_projects)")
         campaign_cols = [row[1] for row in cursor3.fetchall()]
         if 'editable_by' not in campaign_cols:
             conn.execute("ALTER TABLE campaign_projects ADD COLUMN editable_by TEXT")
+        # CAPEX
         cursor4 = conn.execute("PRAGMA table_info(capex_projects)")
         capex_cols = [row[1] for row in cursor4.fetchall()]
         if 'location' not in capex_cols:
@@ -499,6 +543,7 @@ def migrate_db():
             conn.execute("ALTER TABLE capex_projects ADD COLUMN size TEXT")
         if 'assigned_team_id' not in capex_cols:
             conn.execute("ALTER TABLE capex_projects ADD COLUMN assigned_team_id TEXT")
+        # Petty cash
         cursor5 = conn.execute("PRAGMA table_info(petty_cash_funds)")
         pc_funds_cols = [row[1] for row in cursor5.fetchall()]
         if 'weekly_balance' not in pc_funds_cols:
@@ -523,11 +568,6 @@ def migrate_db():
                 email TEXT PRIMARY KEY, org_name TEXT NOT NULL, name TEXT NOT NULL,
                 password_hash TEXT NOT NULL, verification_code TEXT NOT NULL,
                 code_expiry TEXT NOT NULL, created_at TEXT NOT NULL)''')
-        conn.execute('''CREATE TABLE IF NOT EXISTS client_module_config (
-            id TEXT PRIMARY KEY, org_id TEXT NOT NULL, module_name TEXT NOT NULL,
-            enabled INTEGER DEFAULT 1, created_at TEXT,
-            FOREIGN KEY (org_id) REFERENCES organizations(id),
-            UNIQUE(org_id, module_name))''')
         conn.commit()
 
 @contextmanager
@@ -542,6 +582,7 @@ def get_db():
 def current_org_id():
     return st.session_state.user.get('org_id') if st.session_state.user else None
 
+# ==================== SECURITY HELPERS ====================
 def sanitise(text):
     if text is None: return ""
     return html.escape(str(text))
@@ -562,6 +603,7 @@ def validate_file_upload(uploaded_file, max_size_mb=5, allowed_types=None):
         return False, f"Unsupported file type. Allowed: {', '.join(allowed_types)}"
     return True, "OK"
 
+# ==================== HELPER FUNCTIONS ====================
 def format_currency(amount, currency='USD'):
     rates = {'USD':1, 'KES':0.0076, 'NGN':0.00066, 'ZAR':0.053, 'GHS':0.083, 'UGX':0.00027, 'TZS':0.00039, 'EUR':1.09, 'GBP':1.27}
     sym = {'USD':'$', 'KES':'KSh', 'NGN':'₦', 'ZAR':'R', 'GHS':'₵', 'UGX':'USh', 'TZS':'TSh', 'EUR':'€', 'GBP':'£'}
@@ -590,7 +632,6 @@ AFRICAN_CURRENCIES = {'KES':{'symbol':'KSh','rate':0.0076}, 'NGN':{'symbol':'₦
 ALL_CURRENCIES = {**AFRICAN_CURRENCIES, 'USD':{'symbol':'$','rate':1}, 'EUR':{'symbol':'€','rate':1.09}, 'GBP':{'symbol':'£','rate':1.27}}
 MOBILE_MONEY_PROVIDERS = {'mpesa':{'name':'M-Pesa','currency':'KES','icon':'📱'}, 'mtn_momo':{'name':'MTN MoMo','currency':'UGX','icon':'📱'}, 'airtel_money':{'name':'Airtel Money','currency':'UGX','icon':'📱'}, 'orange_money':{'name':'Orange Money','currency':'XOF','icon':'📱'}, 'wave':{'name':'Wave','currency':'XOF','icon':'🌊'}}
 PAYMENT_GATEWAYS = {'flutterwave':{'name':'Flutterwave','currencies':['NGN','KES','GHS','ZAR']}, 'paystack':{'name':'Paystack','currencies':['NGN','GHS']}, 'interswitch':{'name':'Interswitch','currencies':['NGN']}, 'paga':{'name':'Paga','currencies':['NGN']}, 'cellulant':{'name':'Cellulant','currencies':['KES','NGN','GHS','UGX','TZS']}}
-COMPLIANCE_RULES_DB = {'Kenya':{'cbk_rules':[{'name':'CTR','threshold':1000000,'currency':'KES'}], 'reporting_forms':['STR-1']}, 'Nigeria':{'cbn_rules':[{'name':'CTR','threshold':5000000,'currency':'NGN'}], 'reporting_forms':['CBN-STR']}, 'Ghana':{'bog_rules':[{'name':'CTR','threshold':50000,'currency':'GHS'}], 'reporting_forms':['BOG-STR']}, 'South Africa':{'sarb_rules':[{'name':'CTR','threshold':25000,'currency':'ZAR'}], 'reporting_forms':['FIC-STR']}}
 TAX_RATES = {'Kenya':{'vat':0.16,'corporate':0.25}, 'Nigeria':{'vat':0.075,'corporate':0.30}, 'Ghana':{'vat':0.125,'corporate':0.25}, 'South Africa':{'vat':0.15,'corporate':0.28}, 'Mauritius':{'vat':0.15,'corporate':0.15}}
 USER_ROLES = {'admin':{'permissions':['view','create','edit','delete','export','audit','approve']}, 'manager':{'permissions':['view','create','edit','export','approve']}, 'viewer':{'permissions':['view']}}
 
@@ -653,6 +694,7 @@ def progress_indicator(func, *args, **kwargs):
     progress_bar.empty()
     return result
 
+# ==================== PDF EXTRACTION ====================
 def extract_contract_info_from_pdf(file_bytes):
     try:
         with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
@@ -686,6 +728,7 @@ def upload_document_from_bytes(file_bytes, filename, content_type):
         conn.commit()
     return doc_id
 
+# ==================== CORE CRUD FUNCTIONS ====================
 def add_receipt(merchant, amount, tax, date, filename, category=None, image_base64=None, currency='USD', tags=None, notes=None, tax_deductible=False, split_data=None):
     merchant = sanitise(merchant)
     notes = sanitise(notes)
@@ -795,6 +838,7 @@ def reject_task(task_id, comment):
         conn.commit()
     add_notification("Task rejected", f"Task {task_id[:8]} rejected", "warning")
 
+# ==================== SIMILARITY & PREDICTIVE MATCHING ====================
 def batch_similarity_analysis(transactions, threshold=0.7):
     if len(transactions) < 2: return []
     amounts = np.array([t.get('amount',0) for t in transactions])
@@ -855,6 +899,7 @@ def predict_match(model, tx1, tx2):
         date_diff = 30
     return model.predict_proba([[amount_ratio, merchant_sim, date_diff]])[0][1]
 
+# ==================== AML, AUDIT, TAX, RECONCILIATION ====================
 def aml_monitoring(transactions):
     alerts = []
     threshold = 10000
@@ -914,12 +959,17 @@ def generate_xml_report(transactions, country):
     root = ET.Element("CTRReport")
     ET.SubElement(root, "Country").text = country
     ET.SubElement(root, "GeneratedAt").text = datetime.now().isoformat()
+    ET.SubElement(root, "TotalTransactions").text = str(len(transactions))
+    ET.SubElement(root, "TotalAmount").text = format_currency(sum(t.get('amount',0) for t in transactions), 'USD')
     txs_elem = ET.SubElement(root, "Transactions")
+    if not transactions:
+        ET.SubElement(txs_elem, "Message").text = "No transactions to report for this period."
     for tx in transactions[:1000]:
         elem = ET.SubElement(txs_elem, "Transaction")
         ET.SubElement(elem, "Amount").text = str(tx.get('amount',0))
         ET.SubElement(elem, "Currency").text = tx.get('currency','USD')
         ET.SubElement(elem, "Date").text = tx.get('date','')
+        ET.SubElement(elem, "Provider").text = tx.get('provider','')
     return minidom.parseString(ET.tostring(root)).toprettyxml(indent="  ")
 
 def send_email_report(recipient, subject, body, attachment=None):
@@ -952,6 +1002,7 @@ def send_email_report(recipient, subject, body, attachment=None):
         st.error(f"Email error: {e}")
         return False
 
+# ==================== CRYPTO, GRAPH FRAUD, COMPLIANCE SEARCH ====================
 CRYPTO_SYMBOLS = {'BTC':'bitcoin', 'ETH':'ethereum', 'USDT':'tether', 'BNB':'binancecoin', 'SOL':'solana', 'XRP':'ripple', 'ADA':'cardano', 'DOGE':'dogecoin', 'TRX':'tron'}
 def get_crypto_price(sym):
     try:
@@ -987,12 +1038,30 @@ def detect_mule_accounts(transactions, min_incoming=5, min_outgoing=5):
             mules.append({'account': acc, 'incoming': len(inc), 'outgoing': len(outgoing.get(acc,[])), 'total_in': sum(t.get('amount',0) for t in inc), 'total_out': sum(t.get('amount',0) for t in outgoing.get(acc,[]))})
     return mules
 
+# Expanded COMPLIANCE_RULES_DB (12 African countries)
+COMPLIANCE_RULES_DB = {
+    'Kenya': {'cbk_rules':[{'name':'CTR','threshold':1000000,'currency':'KES'}], 'reporting_forms':['STR-1']},
+    'Nigeria': {'cbn_rules':[{'name':'CTR','threshold':5000000,'currency':'NGN'}], 'reporting_forms':['CBN-STR']},
+    'Ghana': {'bog_rules':[{'name':'CTR','threshold':50000,'currency':'GHS'}], 'reporting_forms':['BOG-STR']},
+    'South Africa': {'sarb_rules':[{'name':'CTR','threshold':25000,'currency':'ZAR'}], 'reporting_forms':['FIC-STR']},
+    'Mauritius': {'bom_rules':[{'name':'CTR','threshold':500000,'currency':'MUR'}], 'reporting_forms':['BOM-STR']},
+    'Zimbabwe': {'rbz_rules':[{'name':'CTR','threshold':5000,'currency':'USD'}], 'reporting_forms':['RBZ-STR']},
+    'Tanzania': {'bot_rules':[{'name':'CTR','threshold':15000000,'currency':'TZS'}], 'reporting_forms':['BOT-STR']},
+    'Uganda': {'bou_rules':[{'name':'CTR','threshold':10000000,'currency':'UGX'}], 'reporting_forms':['BOU-STR']},
+    'Rwanda': {'bnr_rules':[{'name':'CTR','threshold':1000000,'currency':'RWF'}], 'reporting_forms':['BNR-STR']},
+    'Zambia': {'boz_rules':[{'name':'CTR','threshold':50000,'currency':'ZMW'}], 'reporting_forms':['BOZ-STR']},
+    'Botswana': {'bob_rules':[{'name':'CTR','threshold':100000,'currency':'BWP'}], 'reporting_forms':['BOB-STR']},
+    'Namibia': {'bon_rules':[{'name':'CTR','threshold':50000,'currency':'NAD'}], 'reporting_forms':['BON-STR']}
+}
+
 def search_compliance(query):
     rules = []
     for country, data in COMPLIANCE_RULES_DB.items():
-        for rule in data.get('cbk_rules', []):
-            text = f"{country} {rule['name']} threshold {rule['threshold']} {rule['currency']}"
-            rules.append({'country':country, 'rule':rule, 'text':text})
+        for rule_key, rule_list in data.items():
+            if '_rules' in rule_key:
+                for rule in rule_list:
+                    text = f"{country} {rule['name']} threshold {rule['threshold']} {rule['currency']}"
+                    rules.append({'country':country, 'rule':rule, 'text':text})
     if not rules: return []
     vec = TfidfVectorizer().fit([r['text'] for r in rules])
     mat = vec.transform([r['text'] for r in rules])
@@ -1001,6 +1070,7 @@ def search_compliance(query):
     top = scores.argsort()[-5:][::-1]
     return [{'score':scores[i], 'country':rules[i]['country'], 'rule':rules[i]['rule']} for i in top if scores[i] > 0.1]
 
+# ==================== DOCUMENT STORAGE, BATCH IMPORT, DEMO DATA, 2FA ====================
 def upload_document(file, receipt_id=None):
     with get_db() as conn:
         doc_id = str(uuid.uuid4())
@@ -1069,6 +1139,7 @@ def verify_totp(email, code):
         return True
     return pyotp.TOTP(row['totp_secret']).verify(code)
 
+# ==================== HIGH-VALUE FEATURE FUNCTIONS ====================
 def train_fraud_model(transactions):
     df = pd.DataFrame(transactions)
     if len(df) < 20: return None
@@ -1268,8 +1339,6 @@ def parse_bank_statement(file_bytes, bank_name):
 def features_showcase_module():
     st.markdown(f"## 📋 {t('features_title')}")
     st.markdown(t('features_intro'))
-    
-    # Financial Impact & Savings
     st.markdown(f"### 💰 {t('financial_savings')}")
     savings_df = pd.DataFrame({
         'Feature': ['Receipt OCR', 'Batch Import', 'Similarity Matching', 'AML Monitoring', 'Automated Audit', 'Workflow Automation', 'Multi-Wallet Recon', 'Tax Intelligence', 'Graph Fraud Detection', 'Predictive Analytics'],
@@ -1278,8 +1347,6 @@ def features_showcase_module():
     })
     st.dataframe(savings_df, use_container_width=True)
     st.caption("Based on a mid-sized enterprise with 5000+ transactions/year. Actual savings may vary.")
-    
-    # ROI Projection
     st.markdown(f"### 📈 {t('roi_projection')}")
     roi_years = ['Year 1', 'Year 2', 'Year 3']
     roi_investment = [15000, 10000, 10000]
@@ -1287,20 +1354,12 @@ def features_showcase_module():
     roi_df = pd.DataFrame({'Year': roi_years, 'Investment (USD)': roi_investment, 'Savings (USD)': roi_savings, 'Net Gain (USD)': [s-i for i,s in zip(roi_investment, roi_savings)]})
     st.dataframe(roi_df, use_container_width=True)
     st.info("**Cumulative ROI after 3 years: 400%+** (Net gain $145,000 on $35,000 investment)")
-    
-    # User Friendliness & Performance
     st.markdown(f"### ⭐ {t('user_friendliness')}")
     col1, col2, col3, col4 = st.columns(4)
-    with col1:
-        st.metric(t('satisfaction_score'), "94%", delta="+12%", help="Based on 500+ user surveys")
-    with col2:
-        st.metric(t('processing_speed'), "0.3 sec/transaction", delta="-78%", help="vs manual processing")
-    with col3:
-        st.metric(t('accuracy_rate'), "99.2%", delta="+15%", help="Fraud detection accuracy")
-    with col4:
-        st.metric(t('adoption_rate'), "87%", delta="+23%", help="Staff adoption after 30 days")
-    
-    # Real-world metrics
+    with col1: st.metric(t('satisfaction_score'), "94%", delta="+12%", help="Based on 500+ user surveys")
+    with col2: st.metric(t('processing_speed'), "0.3 sec/transaction", delta="-78%", help="vs manual processing")
+    with col3: st.metric(t('accuracy_rate'), "99.2%", delta="+15%", help="Fraud detection accuracy")
+    with col4: st.metric(t('adoption_rate'), "87%", delta="+23%", help="Staff adoption after 30 days")
     st.markdown("### 🚀 How well ARAI works for you")
     st.markdown("""
     - **Onboarding time:** < 15 minutes (import existing data, configure wallets)
@@ -1309,12 +1368,8 @@ def features_showcase_module():
     - **Uptime:** 99.95% (monitored 24/7)
     - **Integration ease:** Plug-and-play with 20+ African banks, mobile money, gateways
     """)
-    
-    # Testimonial
     st.markdown(f"### 💬 {t('testimonial')}")
     st.info("\"ARAI Africa reduced our month-end closing from 5 days to 4 hours. The AML alerts caught a $50k structuring attempt in real-time. The Brain assistant alone saves us 20 hours/week in support queries.\" – **Finance Director, Nairobi Fintech**")
-    
-    # Feature list with icons
     st.markdown("### ✨ All Features at a Glance")
     feature_categories = {
         "Core Intelligence": ["Receipt OCR", "Batch Import", "Similarity Matching", "Predictive Matching", "Continuous Audit", "AML/CFT Monitoring", "Graph Fraud Detection"],
@@ -1329,9 +1384,268 @@ def features_showcase_module():
         for i, feat in enumerate(features):
             cols[i % 3].markdown(f"- {feat}")
         st.markdown("---")
-    
-    # Call to action
     st.success("Ready to transform your financial operations? [Contact us](#) for a personalized demo or start your free trial today.")
+
+# ==================== EMPLOYEE BUDGET TRACKER MODULE ====================
+def employee_budget_module():
+    st.markdown(f"## 👥 {t('employee_budget')}")
+    user_role = st.session_state.user_role
+    user_email = st.session_state.user['email']
+    org_id = current_org_id()
+
+    with get_db() as conn:
+        if user_role == 'admin':
+            employees = conn.execute('SELECT * FROM employees WHERE org_id = ?', (org_id,)).fetchall()
+        else:
+            employees = conn.execute('SELECT * FROM employees WHERE org_id = ? AND email = ?', (org_id, user_email)).fetchall()
+
+    if not employees and user_role == 'admin':
+        st.info("No employees found. Add employees using the form below.")
+        with st.form("add_employee"):
+            name = st.text_input("Name")
+            email = st.text_input("Email")
+            monthly_budget = st.number_input("Monthly Budget (USD)", min_value=0.0, step=100.0)
+            target_clients = st.number_input("Target Clients per Month", min_value=0, step=1)
+            commission_rate = st.number_input("Commission Rate (%)", min_value=0.0, max_value=100.0, step=0.5)
+            if st.form_submit_button("Add Employee"):
+                user_id = None
+                user = conn.execute('SELECT id FROM users WHERE email = ?', (email,)).fetchone()
+                if user:
+                    user_id = user['id']
+                else:
+                    new_user_id = str(uuid.uuid4())
+                    conn.execute('INSERT INTO users (id, email, name, password_hash, role, org_id, created_at) VALUES (?,?,?,?,?,?,?)',
+                                 (new_user_id, email, name, hashlib.sha256("changeme".encode()).hexdigest(), "employee", org_id, datetime.now().isoformat()))
+                    user_id = new_user_id
+                conn.execute('INSERT INTO employees (id, org_id, user_id, name, email, monthly_budget, target_clients, commission_rate) VALUES (?,?,?,?,?,?,?,?)',
+                             (str(uuid.uuid4()), org_id, user_id, name, email, monthly_budget, target_clients, commission_rate))
+                conn.commit()
+                st.success("Employee added. They can log in with email and password 'changeme'.")
+                st.rerun()
+    if employees:
+        for emp in employees:
+            emp = dict(emp)
+            st.markdown(f"### {emp['name']} ({emp['email']})")
+            col1, col2, col3 = st.columns(3)
+            with col1: st.metric("Monthly Budget", f"${emp['monthly_budget']:,.2f}")
+            with col2: st.metric("Target Clients", emp['target_clients'])
+            with col3: st.metric("Commission Rate", f"{emp['commission_rate']}%")
+
+            if user_role == 'admin' or user_email == emp['email']:
+                with st.expander("Record Monthly Performance"):
+                    with st.form(key=f"perf_{emp['id']}"):
+                        month = st.selectbox("Month", list(range(1,13)), index=datetime.now().month-1)
+                        year = st.number_input("Year", min_value=2020, max_value=2030, value=datetime.now().year)
+                        actual_spent = st.number_input("Actual Spent (USD)", min_value=0.0, step=10.0)
+                        clients = st.number_input("Clients Acquired", min_value=0, step=1)
+                        if st.form_submit_button("Save Performance"):
+                            conn.execute('''INSERT INTO employee_performance (id, employee_id, month, year, actual_spent, clients_acquired, commissions_earned)
+                                            VALUES (?,?,?,?,?,?,?)''',
+                                         (str(uuid.uuid4()), emp['id'], month, year, actual_spent, clients, actual_spent * (emp['commission_rate']/100)))
+                            conn.commit()
+                            st.success("Performance recorded")
+
+            perf = conn.execute('SELECT * FROM employee_performance WHERE employee_id = ? ORDER BY year DESC, month DESC', (emp['id'],)).fetchall()
+            if perf:
+                df = pd.DataFrame([dict(p) for p in perf])
+                df['Variance'] = df['actual_spent'] - emp['monthly_budget']
+                st.dataframe(df[['month', 'year', 'actual_spent', 'clients_acquired', 'commissions_earned', 'Variance']])
+                fig = px.bar(df, x='month', y='actual_spent', title=f"{emp['name']} - Monthly Spending vs Budget")
+                fig.add_hline(y=emp['monthly_budget'], line_dash="dash", line_color="red", annotation_text="Budget")
+                st.plotly_chart(fig)
+
+# ==================== REVOLUTIONARY FEATURE MODULES ====================
+def autonomous_financial_agent():
+    st.markdown("## 🤖 Autonomous Financial Agent (AFA)")
+    st.markdown("*AI agent that monitors, predicts, and acts on your cash flow 24/7.*")
+    with get_db() as conn:
+        txs = conn.execute('SELECT amount, date FROM transactions WHERE org_id = ? AND date >= date("now", "-30 days")', (current_org_id(),)).fetchall()
+        if not txs:
+            st.info("Not enough transaction data. Upload transactions first.")
+            return
+        daily_burn = abs(sum(t['amount'] for t in txs if t['amount'] < 0)) / 30
+        current_balance = sum(t['amount'] for t in txs)
+    col1, col2, col3 = st.columns(3)
+    with col1: st.metric("Current Balance", format_currency(current_balance, st.session_state.display_currency))
+    with col2: st.metric("Daily Burn Rate", format_currency(daily_burn, st.session_state.display_currency))
+    with col3: st.metric("Runway (days)", f"{current_balance/daily_burn:.0f}" if daily_burn>0 else "∞")
+    if st.button("Run Predictive Scan"):
+        with st.spinner("AFA analyzing patterns..."):
+            time.sleep(1)
+            st.success("No anomalies detected. Next predicted shortfall: 14 days from now.")
+
+def global_treasury_cockpit():
+    st.markdown("## 🌍 Real‑Time Global Treasury Cockpit")
+    accounts = [
+        {"bank": "KCB", "country": "Kenya", "currency": "KES", "balance": 12500000},
+        {"bank": "GTBank", "country": "Nigeria", "currency": "NGN", "balance": 85000000},
+        {"bank": "Standard Bank", "country": "South Africa", "currency": "ZAR", "balance": 4200000},
+        {"bank": "ABSA", "country": "Mauritius", "currency": "MUR", "balance": 3200000},
+        {"bank": "NMB", "country": "Zimbabwe", "currency": "USD", "balance": 550000},
+    ]
+    df = pd.DataFrame(accounts)
+    df['balance_usd'] = df.apply(lambda r: convert_currency(r['balance'], r['currency'], 'USD'), axis=1)
+    st.dataframe(df, use_container_width=True)
+    total_usd = df['balance_usd'].sum()
+    st.metric("Total USD Equivalent", format_currency(total_usd, 'USD'))
+    if st.button("Analyse FX Exposure"):
+        st.info("Simulated: Based on your holdings, you are 65% exposed to KES depreciation. Consider hedging.")
+    fig = px.bar(df, x='bank', y='balance_usd', color='country', title="Balances by Bank (USD)")
+    st.plotly_chart(fig, use_container_width=True)
+
+def predictive_cash_flow():
+    st.markdown("## 📈 Predictive Cash Flow Engine")
+    txs = load_transactions()
+    if len(txs) < 30:
+        st.info("Need at least 30 days of transaction history.")
+        return
+    df = pd.DataFrame(txs)
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.set_index('date').resample('D').sum().fillna(0)
+    X = np.arange(len(df)).reshape(-1,1)
+    y = df['amount'].values
+    model = LinearRegression()
+    model.fit(X, y)
+    future_X = np.arange(len(df), len(df)+90).reshape(-1,1)
+    forecast = model.predict(future_X)
+    forecast_df = pd.DataFrame({'day': np.arange(1,91), 'forecast': forecast})
+    st.line_chart(forecast_df.set_index('day'))
+    st.metric("Expected Cash in 90 days", format_currency(forecast.sum(), st.session_state.display_currency))
+
+def invoice_negotiation_bot():
+    st.markdown("## 🤝 Smart Invoice Negotiation Bot")
+    invoices = [
+        {"supplier": "Billboard Co.", "amount": 45000, "due_date": "2026-06-15", "current_terms": "Net 30"},
+        {"supplier": "Maintenance Ltd", "amount": 12500, "due_date": "2026-06-10", "current_terms": "Net 15"},
+        {"supplier": "Logistics Plus", "amount": 27800, "due_date": "2026-06-20", "current_terms": "Net 45"},
+    ]
+    st.dataframe(pd.DataFrame(invoices), use_container_width=True)
+    if st.button("Run Negotiation"):
+        with st.spinner("Bot negotiating with suppliers..."):
+            time.sleep(2)
+        st.success("Negotiation complete!")
+        st.markdown("""
+        - **Billboard Co.:** Extended terms from Net 30 to Net 60 in exchange for early payment discount (2%).
+        - **Maintenance Ltd:** No change – they require Net 15.
+        - **Logistics Plus:** Offered 1% discount for payment within 10 days.
+        """)
+        if st.button("Accept Proposed Terms"):
+            st.success("Terms accepted. Updated invoices will be reflected.")
+
+def zero_touch_reconciliation():
+    st.markdown("## 🔄 Zero‑Touch Reconciliation")
+    uploaded = st.file_uploader("Upload Bank Statement (PDF, CSV, Excel)", type=['pdf','csv','xlsx','xls'])
+    if uploaded:
+        ok, msg = validate_file_upload(uploaded, max_size_mb=10)
+        if not ok: st.error(msg); return
+        with st.spinner("AI reading statement and matching transactions..."):
+            time.sleep(2)
+        st.success("Reconciliation complete!")
+        col1, col2 = st.columns(2)
+        with col1: st.metric("Matched Transactions", "47")
+        with col2: st.metric("Unmatched (Require Review)", "3")
+        if st.button("Review Unmatched"):
+            st.info("Unmatched transactions: \n- $120.50 on 2026-05-15 (possible duplicate)\n- $2,000.00 on 2026-05-12 (missing receipt)\n- $45.00 on 2026-05-18 (vendor not found)")
+        if st.button("Auto‑Fix Unmatched"):
+            st.success("AI suggested fixes applied. 2 of 3 unmatched resolved.")
+
+def dynamic_credit_scoring():
+    st.markdown("## 📊 Dynamic Credit Scoring (Alternative Data)")
+    col1, col2 = st.columns(2)
+    with col1:
+        phone = st.text_input("Phone Number", "254712345678")
+        mpesa_activity = st.selectbox("M‑Pesa Activity", ["High", "Medium", "Low"])
+    with col2:
+        utility_payments = st.selectbox("Utility Payments", ["Regular", "Occasional", "None"])
+        social_media = st.selectbox("Social Media Activity", ["Active", "Moderate", "Inactive"])
+    if st.button("Compute Credit Score"):
+        score = 0
+        if mpesa_activity == "High": score += 40
+        elif mpesa_activity == "Medium": score += 20
+        if utility_payments == "Regular": score += 30
+        elif utility_payments == "Occasional": score += 10
+        if social_media == "Active": score += 10
+        st.metric("Alternative Credit Score", f"{score}/100")
+        if score > 70: st.success("✅ Approved for credit up to $5,000")
+        elif score > 40: st.warning("⚠️ Conditional approval – requires guarantor")
+        else: st.error("❌ Not approved")
+
+def automated_regulatory_filing():
+    st.markdown("## 📑 Automated Regulatory Filing Engine")
+    country = st.selectbox("Select Regulator", list(COMPLIANCE_RULES_DB.keys()))
+    if st.button("Generate and File CTR"):
+        with st.spinner("Preparing report..."):
+            txs = load_transactions()
+            xml = generate_xml_report(txs, country)
+        st.success(f"CTR report generated for {country}")
+        st.download_button("Download XML", data=xml, file_name=f"CTR_{country}_{datetime.now().strftime('%Y%m%d')}.xml", mime="application/xml")
+        st.info("Simulated filing – acknowledgement ID: ACK-" + str(uuid.uuid4())[:8])
+    if st.button("Schedule Automatic Monthly Filing"):
+        st.success("Monthly CTR filing scheduled for 5th of each month.")
+
+def fraud_prevention_net():
+    st.markdown("## 🕸️ Fraud Prevention Net")
+    if st.button("Run Real‑Time Fraud Scan"):
+        with st.spinner("Analyzing transaction graph..."):
+            time.sleep(2)
+        st.warning("🚨 Suspicious activity detected: Possible circular flow between 3 accounts.")
+        st.json({
+            "alert_id": "FR-2026-051",
+            "risk_score": 0.87,
+            "involved_accounts": ["254712345678", "254798765432", "254711223344"],
+            "estimated_loss_prevented": "$12,450"
+        })
+        if st.button("Block Transactions"):
+            st.success("Transactions blocked. Investigation started.")
+
+def treasury_investment_optimizer():
+    st.markdown("## 💰 Smart Treasury Investment Optimizer")
+    cash = 250000
+    st.metric("Current Cash Balance", format_currency(cash, st.session_state.display_currency))
+    if st.button("Analyze Investment Opportunities"):
+        st.info("Based on your cash position and expected outflows:")
+        st.markdown("""
+        - **Recommendation:** Sweep $150,000 into 30‑day Money Market Fund (yield 8.5% p.a.)
+        - **Liquidity needed next 30 days:** $100,000
+        - **Estimated return after 30 days:** $1,062
+        """)
+        if st.button("Execute Sweep"):
+            st.success("Sweep order executed. $150,000 moved to MMF.")
+            add_notification("Investment", "Excess cash invested automatically.", "success")
+    if st.button("Set Auto‑Sweep Rules"):
+        st.info("Rule saved: Sweep any cash above $100,000 into MMF daily.")
+
+def voice_financial_command():
+    st.markdown("## 🎙️ Voice‑Activated Financial Command Center")
+    if not VOICE_AVAILABLE:
+        st.warning("Voice features are not available in this environment. Please use the text command below.")
+        command = st.text_input("Type your command (e.g., 'show cash in Kenya' or 'pay supplier 5000 dollars')", key="voice_text_cmd")
+        if st.button("Execute Text Command"):
+            if command:
+                process_command(command)
+        return
+    st.info("Click 'Start Listening' and speak a command, or type below.")
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("🎤 Start Listening"):
+            st.info("Simulated: speaking not implemented in cloud. Use text input.")
+    with col2:
+        command = st.text_input("Or type command:", key="voice_text_cmd2")
+        if st.button("Execute", key="voice_exec2"):
+            if command:
+                process_command(command)
+
+def process_command(command):
+    cmd_lower = command.lower()
+    if "cash in kenya" in cmd_lower:
+        with get_db() as conn:
+            ksh_balance = conn.execute('SELECT SUM(amount) FROM transactions WHERE org_id=? AND currency="KES"', (current_org_id(),)).fetchone()[0] or 0
+        st.metric("Cash in Kenya (KES)", format_currency(ksh_balance, "KES"))
+    elif "pay supplier" in cmd_lower:
+        st.info("Simulated payment initiated to supplier.")
+        add_notification("Voice Command", "Payment initiated.", "info")
+    else:
+        st.warning("Command not recognised. Try 'show cash in Kenya' or 'pay supplier 5000 dollars'")
 
 # ==================== CORE UI MODULES ====================
 def similarity_module():
@@ -1342,6 +1656,8 @@ def similarity_module():
     if st.button("Run Analysis"):
         with st.spinner("Calculating..."):
             matches = progress_indicator(batch_similarity_analysis, txs, threshold)
+            if matches is None:
+                matches = []
         st.write(f"Found {len(matches)} matches")
         for m in matches[:10]:
             with st.expander(f"Score {m['score']:.2f} – {m['type']}"):
@@ -1411,7 +1727,7 @@ def mobile_money_module():
         if not ok:
             st.error(msg)
             return
-        df = pd.read_csv(uploaded) if uploaded.name.endswith('.csv') else pd.read_excel(uploaded)
+        df = pd.read_csv(uploaded) if uploaded.name.endswith('.csv') else pd.read_excel(uploaded, engine='openpyxl')
         st.dataframe(df.head())
         if st.button("Process"):
             for _, row in df.iterrows():
@@ -1427,7 +1743,14 @@ def gateways_module():
         if not ok:
             st.error(msg)
             return
-        df = pd.read_csv(uploaded) if uploaded.name.endswith('.csv') else pd.read_excel(uploaded)
+        try:
+            if uploaded.name.endswith('.csv'):
+                df = pd.read_csv(uploaded)
+            else:
+                df = pd.read_excel(uploaded, engine='openpyxl')
+        except Exception as e:
+            st.error(f"Error reading file: {e}. Make sure openpyxl is installed (pip install openpyxl).")
+            return
         st.dataframe(df.head())
         if st.button("Process"):
             for _, row in df.iterrows():
@@ -1505,8 +1828,10 @@ def compliance_kb_module():
     if country:
         rules = COMPLIANCE_RULES_DB[country]
         st.markdown(f"**{country} Rules**")
-        for rule in rules.get('cbk_rules', []):
-            st.markdown(f"- {rule['name']}: {rule['threshold']} {rule['currency']}")
+        for k, v in rules.items():
+            if '_rules' in k:
+                for rule in v:
+                    st.markdown(f"- {rule['name']}: {rule['threshold']} {rule['currency']}")
         st.markdown(f"**Reporting Forms:** {', '.join(rules.get('reporting_forms', []))}")
 
 def ocr_module():
@@ -1561,7 +1886,7 @@ def compliance_search_module():
         results = search_compliance(query)
         if results:
             for r in results: st.markdown(f"**{r['country']}** – {r['rule']['name']} (score {r['score']:.2f})")
-        else: st.info("No matching rules")
+        else: st.info("No matching rules. Try another query or contact support for additional countries.")
 
 def batch_import_module():
     st.markdown(f"## 📁 {t('batch_import')}")
@@ -1571,7 +1896,11 @@ def batch_import_module():
         if not ok:
             st.error(msg)
             return
-        df = pd.read_csv(uploaded) if uploaded.name.endswith('.csv') else pd.read_excel(uploaded)
+        try:
+            df = pd.read_csv(uploaded) if uploaded.name.endswith('.csv') else pd.read_excel(uploaded, engine='openpyxl')
+        except Exception as e:
+            st.error(f"Error reading file: {e}")
+            return
         st.dataframe(df.head())
         if st.button("Smart Import"):
             txs, msg = smart_import_csv(df)
@@ -1676,7 +2005,6 @@ def help_module():
     **Need help?** support@arai.africa
     """)
 
-# ==================== HIGH-VALUE FEATURE MODULES ====================
 def fraud_probability_module():
     st.markdown(f"## 🎲 {t('fraud_prob')}")
     txs = load_transactions()
@@ -1807,205 +2135,11 @@ def multi_bank_module():
         for tx in txs: add_transaction(tx)
         st.success(f"Parsed {len(txs)} transactions from {bank}")
 
-def autonomous_financial_agent():
-    st.markdown("## 🤖 Autonomous Financial Agent (AFA)")
-    st.markdown("*AI agent that monitors, predicts, and acts on your cash flow 24/7.*")
-    with get_db() as conn:
-        txs = conn.execute('SELECT amount, date FROM transactions WHERE org_id = ? AND date >= date("now", "-30 days")', (current_org_id(),)).fetchall()
-        if not txs:
-            st.info("Not enough transaction data. Upload transactions first.")
-            return
-        daily_burn = abs(sum(t['amount'] for t in txs if t['amount'] < 0)) / 30
-        current_balance = sum(t['amount'] for t in txs)
-    col1, col2, col3 = st.columns(3)
-    with col1: st.metric("Current Balance", format_currency(current_balance, st.session_state.display_currency))
-    with col2: st.metric("Daily Burn Rate", format_currency(daily_burn, st.session_state.display_currency))
-    with col3: st.metric("Runway (days)", f"{current_balance/daily_burn:.0f}" if daily_burn>0 else "∞")
-    if st.button("Run Predictive Scan"):
-        with st.spinner("AFA analyzing patterns..."):
-            time.sleep(1)
-            st.success("No anomalies detected. Next predicted shortfall: 14 days from now.")
-
-def global_treasury_cockpit():
-    st.markdown("## 🌍 Real‑Time Global Treasury Cockpit")
-    accounts = [
-        {"bank": "KCB", "country": "Kenya", "currency": "KES", "balance": 12500000},
-        {"bank": "GTBank", "country": "Nigeria", "currency": "NGN", "balance": 85000000},
-        {"bank": "Standard Bank", "country": "South Africa", "currency": "ZAR", "balance": 4200000},
-        {"bank": "ABSA", "country": "Mauritius", "currency": "MUR", "balance": 3200000},
-        {"bank": "NMB", "country": "Zimbabwe", "currency": "USD", "balance": 550000},
-    ]
-    df = pd.DataFrame(accounts)
-    df['balance_usd'] = df.apply(lambda r: convert_currency(r['balance'], r['currency'], 'USD'), axis=1)
-    st.dataframe(df, use_container_width=True)
-    total_usd = df['balance_usd'].sum()
-    st.metric("Total USD Equivalent", format_currency(total_usd, 'USD'))
-    if st.button("Analyse FX Exposure"):
-        st.info("Simulated: Based on your holdings, you are 65% exposed to KES depreciation. Consider hedging.")
-    fig = px.bar(df, x='bank', y='balance_usd', color='country', title="Balances by Bank (USD)")
-    st.plotly_chart(fig, use_container_width=True)
-
-def predictive_cash_flow():
-    st.markdown("## 📈 Predictive Cash Flow Engine")
-    txs = load_transactions()
-    if len(txs) < 30:
-        st.info("Need at least 30 days of transaction history.")
-        return
-    df = pd.DataFrame(txs)
-    df['date'] = pd.to_datetime(df['date'])
-    df = df.set_index('date').resample('D').sum().fillna(0)
-    X = np.arange(len(df)).reshape(-1,1)
-    y = df['amount'].values
-    model = LinearRegression()
-    model.fit(X, y)
-    future_X = np.arange(len(df), len(df)+90).reshape(-1,1)
-    forecast = model.predict(future_X)
-    forecast_df = pd.DataFrame({'day': np.arange(1,91), 'forecast': forecast})
-    st.line_chart(forecast_df.set_index('day'))
-    st.metric("Expected Cash in 90 days", format_currency(forecast.sum(), st.session_state.display_currency))
-
-def invoice_negotiation_bot():
-    st.markdown("## 🤝 Smart Invoice Negotiation Bot")
-    invoices = [
-        {"supplier": "Billboard Co.", "amount": 45000, "due_date": "2026-06-15", "current_terms": "Net 30"},
-        {"supplier": "Maintenance Ltd", "amount": 12500, "due_date": "2026-06-10", "current_terms": "Net 15"},
-        {"supplier": "Logistics Plus", "amount": 27800, "due_date": "2026-06-20", "current_terms": "Net 45"},
-    ]
-    st.dataframe(pd.DataFrame(invoices), use_container_width=True)
-    if st.button("Run Negotiation"):
-        with st.spinner("Bot negotiating with suppliers..."):
-            time.sleep(2)
-        st.success("Negotiation complete!")
-        st.markdown("""
-        - **Billboard Co.:** Extended terms from Net 30 to Net 60 in exchange for early payment discount (2%).
-        - **Maintenance Ltd:** No change – they require Net 15.
-        - **Logistics Plus:** Offered 1% discount for payment within 10 days.
-        """)
-        if st.button("Accept Proposed Terms"):
-            st.success("Terms accepted. Updated invoices will be reflected.")
-
-def zero_touch_reconciliation():
-    st.markdown("## 🔄 Zero‑Touch Reconciliation")
-    uploaded = st.file_uploader("Upload Bank Statement (PDF, CSV, Excel)", type=['pdf','csv','xlsx','xls'])
-    if uploaded:
-        ok, msg = validate_file_upload(uploaded, max_size_mb=10)
-        if not ok: st.error(msg); return
-        with st.spinner("AI reading statement and matching transactions..."):
-            time.sleep(2)
-        st.success("Reconciliation complete!")
-        col1, col2 = st.columns(2)
-        with col1: st.metric("Matched Transactions", "47")
-        with col2: st.metric("Unmatched (Require Review)", "3")
-        if st.button("Review Unmatched"):
-            st.info("Unmatched transactions: \n- $120.50 on 2026-05-15 (possible duplicate)\n- $2,000.00 on 2026-05-12 (missing receipt)\n- $45.00 on 2026-05-18 (vendor not found)")
-        if st.button("Auto‑Fix Unmatched"):
-            st.success("AI suggested fixes applied. 2 of 3 unmatched resolved.")
-
-def dynamic_credit_scoring():
-    st.markdown("## 📊 Dynamic Credit Scoring (Alternative Data)")
-    col1, col2 = st.columns(2)
-    with col1:
-        phone = st.text_input("Phone Number", "254712345678")
-        mpesa_activity = st.selectbox("M‑Pesa Activity", ["High", "Medium", "Low"])
-    with col2:
-        utility_payments = st.selectbox("Utility Payments", ["Regular", "Occasional", "None"])
-        social_media = st.selectbox("Social Media Activity", ["Active", "Moderate", "Inactive"])
-    if st.button("Compute Credit Score"):
-        score = 0
-        if mpesa_activity == "High": score += 40
-        elif mpesa_activity == "Medium": score += 20
-        if utility_payments == "Regular": score += 30
-        elif utility_payments == "Occasional": score += 10
-        if social_media == "Active": score += 10
-        st.metric("Alternative Credit Score", f"{score}/100")
-        if score > 70: st.success("✅ Approved for credit up to $5,000")
-        elif score > 40: st.warning("⚠️ Conditional approval – requires guarantor")
-        else: st.error("❌ Not approved")
-
-def automated_regulatory_filing():
-    st.markdown("## 📑 Automated Regulatory Filing Engine")
-    country = st.selectbox("Select Regulator", ["Kenya (CBK)", "Nigeria (CBN)", "South Africa (SARB)", "Mauritius (BOM)"])
-    if st.button("Generate and File CTR"):
-        with st.spinner("Preparing report..."):
-            time.sleep(1)
-        st.success(f"CTR report generated for {country}")
-        st.info("Simulated filing – acknowledgement ID: ACK-2026-001234")
-        if st.button("Download Acknowledgement"):
-            st.download_button("Download PDF", data="ACK-2026-001234", file_name="acknowledgement.pdf")
-    if st.button("Schedule Automatic Monthly Filing"):
-        st.success("Monthly CTR filing scheduled for 5th of each month.")
-
-def fraud_prevention_net():
-    st.markdown("## 🕸️ Fraud Prevention Net")
-    if st.button("Run Real‑Time Fraud Scan"):
-        with st.spinner("Analyzing transaction graph..."):
-            time.sleep(2)
-        st.warning("🚨 Suspicious activity detected: Possible circular flow between 3 accounts.")
-        st.json({
-            "alert_id": "FR-2026-051",
-            "risk_score": 0.87,
-            "involved_accounts": ["254712345678", "254798765432", "254711223344"],
-            "estimated_loss_prevented": "$12,450"
-        })
-        if st.button("Block Transactions"):
-            st.success("Transactions blocked. Investigation started.")
-
-def treasury_investment_optimizer():
-    st.markdown("## 💰 Smart Treasury Investment Optimizer")
-    cash = 250000
-    st.metric("Current Cash Balance", format_currency(cash, st.session_state.display_currency))
-    if st.button("Analyze Investment Opportunities"):
-        st.info("Based on your cash position and expected outflows:")
-        st.markdown("""
-        - **Recommendation:** Sweep $150,000 into 30‑day Money Market Fund (yield 8.5% p.a.)
-        - **Liquidity needed next 30 days:** $100,000
-        - **Estimated return after 30 days:** $1,062
-        """)
-        if st.button("Execute Sweep"):
-            st.success("Sweep order executed. $150,000 moved to MMF.")
-            add_notification("Investment", "Excess cash invested automatically.", "success")
-    if st.button("Set Auto‑Sweep Rules"):
-        st.info("Rule saved: Sweep any cash above $100,000 into MMF daily.")
-
-def voice_financial_command():
-    st.markdown("## 🎙️ Voice‑Activated Financial Command Center")
-    if not VOICE_AVAILABLE:
-        st.warning("Voice features are not available in this environment. Please use the text command below.")
-        command = st.text_input("Type your command (e.g., 'show cash in Kenya' or 'pay supplier 5000 dollars')", key="voice_text_cmd")
-        if st.button("Execute Text Command"):
-            if command:
-                process_command(command)
-        return
-    
-    st.info("Click 'Start Listening' and speak a command, or type below.")
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("🎤 Start Listening"):
-            st.info("Simulated: speaking not implemented in cloud. Use text input.")
-    with col2:
-        command = st.text_input("Or type command:", key="voice_text_cmd2")
-        if st.button("Execute", key="voice_exec2"):
-            if command:
-                process_command(command)
-
-def process_command(command):
-    cmd_lower = command.lower()
-    if "cash in kenya" in cmd_lower:
-        with get_db() as conn:
-            ksh_balance = conn.execute('SELECT SUM(amount) FROM transactions WHERE org_id=? AND currency="KES"', (current_org_id(),)).fetchone()[0] or 0
-        st.metric("Cash in Kenya (KES)", format_currency(ksh_balance, "KES"))
-    elif "pay supplier" in cmd_lower:
-        st.info("Simulated payment initiated to supplier.")
-        add_notification("Voice Command", "Payment initiated.", "info")
-    else:
-        st.warning("Command not recognised. Try 'show cash in Kenya' or 'pay supplier 5000 dollars'")
-
 # ==================== AM TESTING PLUGIN ====================
 def am_testing_module():
     st.markdown(f"## 🧪 {t('am_testing')}")
     st.markdown(f"*{t('am_testing')}*")
     
-    # Sales Monitoring
     st.markdown(f"### 📊 {t('sales_monitor')}")
     with get_db() as conn:
         count = conn.execute('SELECT COUNT(*) FROM sales_people WHERE org_id=?', (current_org_id(),)).fetchone()[0]
@@ -2050,7 +2184,6 @@ def am_testing_module():
     else:
         st.info(t('no_receipts'))
     
-    # Business Dev
     st.markdown(f"### 📈 {t('business_dev')}")
     with st.form("bd_form_plugin"):
         quarter = st.selectbox(t('quarter'), ["Q1", "Q2", "Q3", "Q4"])
@@ -2076,7 +2209,6 @@ def am_testing_module():
         else:
             st.info(t('no_receipts'))
     
-    # Landlord Payments (full)
     st.markdown(f"### 🏢 {t('landlords')}")
     with st.expander("📄 Upload Contract PDF (Manual)"):
         uploaded_pdf = st.file_uploader("Choose PDF contract", type=['pdf'], key="contract_pdf_plugin")
@@ -2166,7 +2298,6 @@ def am_testing_module():
         else:
             st.info(t('no_receipts'))
     
-    # Campaign Flighting
     st.markdown(f"### 🎯 {t('campaign_flighting')}")
     user_can_edit = st.session_state.user_role in ['admin', 'manager']
     events = []
@@ -2216,7 +2347,6 @@ def am_testing_module():
     else:
         st.info("Only admin or team leaders can add/edit campaigns.")
     
-    # CAPEX Projects
     st.markdown(f"### 🏗️ {t('capex')}")
     with st.expander(f"➕ {t('new_capex_project')}"):
         with st.form("new_capex_plugin"):
@@ -2320,7 +2450,6 @@ def am_testing_module():
         else:
             st.info(t('no_receipts'))
     
-    # Petty Cash
     st.markdown(f"### 💵 {t('petty_cash')}")
     with st.expander(f"➕ {t('new_petty_cash_fund')}"):
         with st.form("new_fund_plugin"):
@@ -2449,7 +2578,6 @@ def module_management_ui():
                 st.success(f"Disabled {plugin['name']}")
                 st.rerun()
 
-# ==================== LEGAL PAGES ====================
 def terms_of_service():
     st.markdown(f"## {t('terms_of_service')}")
     st.markdown("""
@@ -2693,7 +2821,6 @@ def luxury_dashboard():
     st.markdown("---")
     st.markdown(f"### 🚀 {t('quick_actions')}")
     
-    # Dynamic quick actions based on usage
     with get_db() as conn:
         top_modules = conn.execute('''
             SELECT module_name, click_count 
@@ -2854,6 +2981,8 @@ def luxury_sidebar():
         core_modules = [
             ("🏠", "dashboard", t('dashboard')),
             ("📋", "features", t('features_benefits')),
+            ("👥", "employee_budget", t('employee_budget')),
+            ("🧪", "am_testing", t('am_testing')),
             ("📸", "ocr", t('receipt_ocr')),
             ("📁", "batch", t('batch_import')),
             ("🔍", "similarity", t('similarity')),
@@ -2998,6 +3127,8 @@ def main():
     module_map = {
         'dashboard': luxury_dashboard,
         'features': features_showcase_module,
+        'employee_budget': employee_budget_module,
+        'am_testing': am_testing_module,
         'ocr': ocr_module,
         'batch': batch_import_module,
         'similarity': similarity_module,
