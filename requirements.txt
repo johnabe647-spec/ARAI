@@ -9,10 +9,6 @@ networkx
 pyotp
 pdfplumber
 streamlit-calendar
-langchain
-langchain-community
-langchain-core
-langchain-openai
 openai
 chromadb
 feedparser
