@@ -1,6 +1,7 @@
 """
 brain.py – ARAI Africa's intelligent co‑pilot
-No LangChain agents – uses OpenAI function calling directly.
+No chromadb, no LangChain – uses OpenAI function calling directly.
+Memory is disabled (only session context).
 """
 
 import streamlit as st
@@ -11,9 +12,6 @@ import uuid
 import sqlite3
 from datetime import datetime
 from openai import OpenAI
-
-import chromadb
-from chromadb.utils import embedding_functions
 import warnings
 warnings.filterwarnings("ignore")
 
@@ -148,7 +146,6 @@ tools = [
     }
 ]
 
-# Map tool names to actual functions
 tool_map = {
     "get_live_forex": get_live_forex,
     "get_stock_price": get_stock_price,
@@ -163,7 +160,7 @@ tool_map = {
 client = OpenAI(api_key=st.secrets.get("OPENAI_API_KEY", ""))
 
 # ------------------------------------------------------------
-# 4. Suggestion storage
+# 4. Suggestion storage (SQLite only)
 # ------------------------------------------------------------
 def store_suggestion(suggestion_text):
     conn = sqlite3.connect("arai_africa.db")
@@ -219,60 +216,10 @@ def execute_action(action_name, params=None):
         return f"Action '{action_name}' not recognized."
 
 # ------------------------------------------------------------
-# 6. Memory (Chroma) – same as before
-# ------------------------------------------------------------
-_chroma_client = None
-_memory_collection = None
-
-def get_memory_collection():
-    global _chroma_client, _memory_collection
-    if _chroma_client is None:
-        try:
-            _chroma_client = chromadb.PersistentClient(path="./brain_memory")
-            embedding_fn = embedding_functions.OpenAIEmbeddingFunction(
-                api_key=st.secrets.get("OPENAI_API_KEY", ""),
-                model_name="text-embedding-ada-002"
-            )
-            _memory_collection = _chroma_client.get_or_create_collection(
-                name="user_memory",
-                embedding_function=embedding_fn
-            )
-        except Exception as e:
-            st.warning(f"Memory disabled: {str(e)}")
-            _memory_collection = None
-    return _memory_collection
-
-def remember(user_id, text):
-    collection = get_memory_collection()
-    if collection:
-        try:
-            collection.add(
-                documents=[text],
-                ids=[f"{user_id}_{datetime.now().timestamp()}"],
-                metadatas=[{"user": user_id}]
-            )
-        except Exception:
-            pass
-
-def recall(user_id, query):
-    collection = get_memory_collection()
-    if collection:
-        try:
-            results = collection.query(query_texts=[query], n_results=3)
-            if results and results['documents']:
-                return results['documents'][0]
-        except Exception:
-            pass
-    return []
-
-# ------------------------------------------------------------
-# 7. Core reasoning with OpenAI function calling
+# 6. Core reasoning with OpenAI function calling
 # ------------------------------------------------------------
 def brain_query_with_actions(user_input, user_id="anonymous"):
-    # Retrieve past context
-    past = recall(user_id, user_input)
-    context_prompt = f"Previous relevant conversation: {past}\n" if past else ""
-
+    # No memory – just pass user input directly
     messages = [
         {"role": "system", "content": """
 You are ARAI Brain, an assistant inside a financial platform.
@@ -286,7 +233,7 @@ Available actions (call them using function calling):
 If the user asks for something not available, respond with: "UNAVAILABLE: explanation"
 Then suggest that they can request the feature.
 """},
-        {"role": "user", "content": context_prompt + user_input}
+        {"role": "user", "content": user_input}
     ]
 
     try:
@@ -307,7 +254,6 @@ Then suggest that they can request the feature.
                 args = json.loads(tool_call.function.arguments)
                 if tool_name in tool_map:
                     result = tool_map[tool_name](**args)
-                    # Append tool result to conversation
                     messages.append(message)
                     messages.append({
                         "role": "tool",
@@ -360,7 +306,7 @@ Then suggest that they can request the feature.
         return f"⚠️ Brain error: {str(e)}"
 
 # ------------------------------------------------------------
-# 8. Proactive insights (same as before)
+# 7. Proactive insights (no memory)
 # ------------------------------------------------------------
 def proactive_insights():
     _, aml_monitoring, load_transactions, add_notification = _safe_import()
@@ -387,7 +333,7 @@ def proactive_insights():
         pass
 
 # ------------------------------------------------------------
-# 9. Streamlit UI Widget
+# 8. Streamlit UI Widget
 # ------------------------------------------------------------
 def render_brain_widget():
     st.markdown("### 🧠 ARAI Brain")
@@ -410,16 +356,12 @@ def render_brain_widget():
         with st.chat_message("user"):
             st.markdown(prompt)
 
-        user_id = st.session_state.get("user", {}).get("email", "anonymous")
-        remember(user_id, f"User asked: {prompt}")
-
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
-                answer = brain_query_with_actions(prompt, user_id)
+                answer = brain_query_with_actions(prompt)
             st.markdown(answer)
 
         st.session_state.brain_messages.append({"role": "assistant", "content": answer})
-        remember(user_id, f"Brain answered: {answer[:200]}")
 
     if st.button("Clear conversation"):
         st.session_state.brain_messages = []
