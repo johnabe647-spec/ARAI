@@ -2587,7 +2587,7 @@ def luxury_sidebar():
             ("🕸️", "fraud_net", "Fraud Prevention"),
             ("💰", "investment", "Investment Optimizer"),
             ("🎙️", "voice", "Voice Command"),
-            # NEW: Brain assistant
+            # BRAIN module
             ("🧠", "brain", "Brain Assistant"),
         ]
         
