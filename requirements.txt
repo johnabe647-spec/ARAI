@@ -12,3 +12,4 @@ streamlit-calendar
 openai
 feedparser
 beautifulsoup4
+openpyxl
