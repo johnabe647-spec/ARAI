@@ -46,13 +46,21 @@ import threading
 import queue
 import feedparser
 from bs4 import BeautifulSoup
-import speech_recognition as sr
-import pyttsx3
 import streamlit.components.v1 as components
 import html
 import pdfplumber
 from streamlit_calendar import calendar
 warnings.filterwarnings('ignore')
+
+# ==================== CONDITIONAL VOICE IMPORTS ====================
+try:
+    import speech_recognition as sr
+    import pyttsx3
+    VOICE_AVAILABLE = True
+except ImportError:
+    VOICE_AVAILABLE = False
+    sr = None
+    pyttsx3 = None
 
 # ==================== BRAIN IMPORT ====================
 from brain import render_brain_widget
@@ -1216,6 +1224,11 @@ def treasury_investment_optimizer():
 
 def voice_financial_command():
     st.markdown("## 🎙️ Voice‑Activated Financial Command Center")
+    if not VOICE_AVAILABLE:
+        st.warning("Voice features are not available in this environment. Please install 'speech_recognition' and 'pyttsx3' or use the text command alternative below.")
+        st.info("You can still use text commands like 'show cash in Kenya' or 'pay supplier 5000 dollars' in the chat box above.")
+        return
+    
     st.info("Click 'Start Listening' and speak a command (e.g., 'show cash in Kenya' or 'pay supplier 5000 dollars')")
     if st.button("🎤 Start Listening (Demo)"):
         command = st.text_input("Simulated command (type instead of speak)", "show cash in Kenya")
