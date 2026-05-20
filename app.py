@@ -50,6 +50,7 @@ import streamlit.components.v1 as components
 import html
 import pdfplumber
 from streamlit_calendar import calendar
+import os
 warnings.filterwarnings('ignore')
 
 # ==================== CONDITIONAL VOICE IMPORTS ====================
@@ -67,6 +68,287 @@ from brain import render_brain_widget
 
 # ==================== PAGE CONFIG ====================
 st.set_page_config(page_title="ARAI Africa - Intelligence Beyond Numbers", page_icon="🤖", layout="wide", initial_sidebar_state="expanded")
+
+# ==================== MULTI-LANGUAGE WITH JSON FILE ====================
+# English base dictionary (fallback and source for generation)
+ENGLISH_TRANSLATIONS = {
+    'dashboard': 'Dashboard',
+    'receipts': 'Receipts',
+    'transactions': 'Transactions',
+    'wallets': 'Wallets',
+    'total_value': 'Total Value',
+    'pending_tasks': 'Pending Tasks',
+    'sign_in': 'Sign In',
+    'email': 'Email',
+    'password': 'Password',
+    'totp_code': 'Authenticator Code',
+    'submit': 'Submit',
+    'welcome': 'Welcome to ARAI Africa',
+    'save': 'Save',
+    'cancel': 'Cancel',
+    'delete': 'Delete',
+    'search': 'Search',
+    'export': 'Export',
+    'filter': 'Filter',
+    'clear': 'Clear',
+    'confirm_delete': 'Are you sure you want to delete?',
+    'required': 'This field is required',
+    'invalid_date': 'Invalid date format',
+    'invalid_amount': 'Amount must be a positive number',
+    'auto_saved': 'Draft auto-saved',
+    'tour_next': 'Next',
+    'tour_prev': 'Previous',
+    'tour_finish': 'Finish Tour',
+    'tour_step1': 'Welcome to ARAI Africa! This is your dashboard.',
+    'tour_step2': 'Use the sidebar to navigate between modules.',
+    'tour_step3': 'Hover over ? icons for help.',
+    'tour_step4': 'Press Ctrl+S to save forms, Ctrl+F to search tables.',
+    'receipt_ocr': 'Receipt OCR',
+    'batch_import': 'Batch Import',
+    'similarity': 'Similarity Scoring',
+    'predictive': 'Predictive Matching',
+    'workflows': 'Workflows',
+    'integrations': 'Integrations',
+    'mobile_money': 'Mobile Money',
+    'gateways': 'Payment Gateways',
+    'multi_wallet': 'Multi-Wallet',
+    'tax_intel': 'Tax Intelligence',
+    'continuous_audit': 'Continuous Audit',
+    'aml_cft': 'AML/CFT',
+    'regulatory': 'Regulatory',
+    'compliance_kb': 'Compliance KB',
+    'crypto': 'Crypto',
+    'graph_fraud': 'Graph Fraud',
+    'compliance_search': 'Compliance Search',
+    'xml_export': 'XML Export',
+    'documents': 'Documents',
+    'user_activity': 'User Activity',
+    'settings': 'Settings',
+    'help': 'Help',
+    'fraud_prob': 'Fraud Probability',
+    'time_pred': 'Audit Duration',
+    'problem_area': 'Problem Areas',
+    'resource': 'Resource Allocation',
+    'churn': 'Client Churn',
+    'controls': 'Controls Monitor',
+    'audit_program': 'Audit Program',
+    'cross_client': 'Cross-Client',
+    'tax_dispute': 'Tax Dispute',
+    'staff_retention': 'Staff Retention',
+    'capacity': 'Capacity Plan',
+    'industry_trend': 'Industry Trend',
+    'multi_bank': 'Multi-Bank Parser',
+    'am_testing': '🧪 AM Testing',
+    'sales_monitor': 'Sales Monitoring',
+    'business_dev': 'Business Dev',
+    'landlords': 'Landlord Payments',
+    'flighting': 'Campaign Flighting',
+    'capex': 'CAPEX Projects',
+    'petty_cash': 'Petty Cash',
+    'run_audit': 'Run Audit',
+    'scan_receipt': 'Scan Receipt',
+    'quick_actions': 'Quick Actions',
+    'recent_receipts': 'Recent Receipts',
+    'aml_alerts': 'AML Alerts',
+    'no_active_alerts': 'No active alerts',
+    'total_spent': 'Total Spent',
+    'role': 'Role',
+    'dark_mode': 'Dark Mode',
+    'language': 'Language',
+    'record_sale': 'Record Sale',
+    'add_sales_activity': 'Add Sales Activity',
+    'sales_person': 'Sales Person',
+    'amount': 'Amount',
+    'client_name': 'Client Name',
+    'product_service': 'Product/Service',
+    'date': 'Date',
+    'notes': 'Notes',
+    'performance_by_sales_person': 'Performance by Sales Person',
+    'kpi_name': 'KPI Name',
+    'target': 'Target',
+    'achieved': 'Achieved',
+    'quarter': 'Quarter',
+    'save_kpi': 'Save KPI',
+    'add_landlord': 'Add Landlord',
+    'landlord_name': 'Landlord Name',
+    'property_name': 'Property Name',
+    'monthly_rent': 'Monthly Rent',
+    'due_day': 'Due Day of Month',
+    'record_payment': 'Record Payment',
+    'amount_paid': 'Amount Paid',
+    'reference': 'Reference',
+    'project_name': 'Project Name',
+    'client': 'Client',
+    'billboard_size': 'Billboard Size',
+    'site': 'Site',
+    'due_date': 'Due Date',
+    'status': 'Status',
+    'created_by': 'Created By',
+    'add_project': 'Add Campaign Project',
+    'upcoming_projects': 'Upcoming Projects',
+    'project_calendar': 'Project Calendar',
+    'teams_integration': 'Microsoft Teams Integration',
+    'teams_webhook_url': 'Teams Webhook URL',
+    'send_to_teams': 'Send to Teams',
+    'campaign_flighting': 'Campaign Flighting',
+    'legal_disclaimer': '⚠️ **Legal Disclaimer:** ARAI Africa provides analytical tools only. It does not constitute legal, financial, or audit advice. Users are solely responsible for compliance with all applicable laws. See our Terms of Service and Privacy Policy.',
+    'terms_of_service': 'Terms of Service',
+    'privacy_policy': 'Privacy Policy',
+    'delete_my_data': 'Delete My Data',
+    'confirm_deletion': 'Type \'DELETE\' to confirm permanent deletion of all your data.',
+    'delete_button': 'Delete My Account & Data',
+    'data_deleted': 'Data deleted. You will be logged out.',
+    'consent_required': 'You must agree to the Terms of Service and Privacy Policy to use ARAI Africa.',
+    'i_agree': 'I have read and agree to the Terms of Service and Privacy Policy.',
+    'continue': 'Continue',
+    'view_terms': 'View Terms of Service',
+    'view_privacy': 'View Privacy Policy',
+    'current_language': 'Current language',
+    'no_receipts': 'No receipts found',
+    'no_transactions': 'No transactions found',
+    'default_team_created': 'Default sales team created',
+    'receipt_saved': 'Receipt saved successfully',
+    'demo_data_added': 'Demo data added',
+    'email_sent': 'Email sent',
+    'rule_added': 'Rule added',
+    'record_saved': 'Record saved',
+    'project_created': 'Project created',
+    'expense_recorded': 'Expense recorded',
+    'transaction_recorded': 'Transaction recorded',
+    'fund_created': 'Fund created',
+    'wallet_name': 'Wallet name',
+    'current_balance': 'Current balance',
+    'add_wallet': 'Add wallet',
+    'expected': 'Expected',
+    'calculated': 'Calculated',
+    'discrepancy': 'Discrepancy',
+    'country': 'Country',
+    'total_revenue': 'Total Revenue',
+    'vat': 'VAT',
+    'corporate_tax': 'Corporate Tax',
+    'total_tax': 'Total Tax',
+    'generate_sar': 'Generate SAR',
+    'generate_regulatory_report': 'Generate Regulatory Report',
+    'upload_receipt': 'Upload Receipt',
+    'merchant': 'Merchant',
+    'tax': 'Tax',
+    'category': 'Category',
+    'currency': 'Currency',
+    'display_currency': 'Display Currency',
+    'generate_demo_data': 'Generate Demo Data',
+    'auto_categorization': 'Auto-categorization',
+    'enable_2fa': 'Enable 2FA',
+    'send_test_email': 'Send Test Email',
+    'keyword': 'Keyword',
+    'add_rule': 'Add Rule',
+    'select_bank': 'Select Bank',
+    'parse_statement': 'Parse Statement',
+    'new_capex_project': 'New CAPEX Project',
+    'total_budget': 'Total Budget',
+    'start_date': 'Start Date',
+    'expected_end_date': 'Expected End Date',
+    'progress': 'Progress',
+    'record_expense': 'Record Expense',
+    'expense_date': 'Expense Date',
+    'vendor': 'Vendor',
+    'new_petty_cash_fund': 'New Petty Cash Fund',
+    'fund_name': 'Fund Name',
+    'initial_balance': 'Initial Balance',
+    'custodian': 'Custodian',
+    'create_fund': 'Create Fund',
+    'transaction_type': 'Transaction Type',
+    'description': 'Description',
+    'receipt_optional': 'Receipt (optional)',
+    'record_transaction': 'Record Transaction',
+    'recent_transactions': 'Recent Transactions',
+    'wallet': 'Wallet',
+    'upload_document': 'Upload Document',
+    'associated_receipt_id': 'Associated Receipt ID (optional)',
+    'compliance_question': 'Ask a compliance question...',
+    'fraud_probability': 'Fraud Probability',
+    'average_fraud_risk': 'Average Fraud Risk',
+    'estimated_audit_hours': 'Estimated Audit Hours',
+    'forecast_staffing': 'Forecast Staffing Needs',
+    'next_month_hours': 'Next Month Hours',
+    'staff_required': 'Staff Required',
+    'client_churn_prediction': 'Predict Client Churn',
+    'churn_probability': 'Churn Probability',
+    'run_controls_check': 'Run Controls Check',
+    'generate_audit_program': 'Generate Audit Program',
+    'run_cross_client_analysis': 'Run Cross-Client Analysis',
+    'predict_retention': 'Predict Retention'
+}
+
+# Load translations from JSON file if exists
+TRANSLATIONS = {'en': ENGLISH_TRANSLATIONS}
+TRANSLATIONS_FILE = "translations.json"
+
+def load_translations():
+    global TRANSLATIONS
+    if os.path.exists(TRANSLATIONS_FILE):
+        try:
+            with open(TRANSLATIONS_FILE, 'r', encoding='utf-8') as f:
+                loaded = json.load(f)
+                TRANSLATIONS.update(loaded)
+        except Exception as e:
+            st.warning(f"Could not load translations file: {e}")
+
+def save_translations():
+    try:
+        with open(TRANSLATIONS_FILE, 'w', encoding='utf-8') as f:
+            # Save only non-English languages to keep file smaller
+            to_save = {k: v for k, v in TRANSLATIONS.items() if k != 'en'}
+            json.dump(to_save, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        st.error(f"Could not save translations: {e}")
+
+load_translations()
+
+def t(key):
+    lang = st.session_state.get('language', 'en')
+    return TRANSLATIONS.get(lang, {}).get(key, ENGLISH_TRANSLATIONS.get(key, key))
+
+# ==================== TRANSLATION GENERATOR FUNCTION ====================
+def generate_all_translations():
+    """One-click generator for all languages using Google Translate (free)."""
+    st.info("Generating translations... This may take a minute.")
+    try:
+        from deep_translator import GoogleTranslator
+    except ImportError:
+        st.error("Please install deep-translator: `pip install deep-translator`")
+        return False
+    
+    target_langs = {
+        'fr': 'french',
+        'pt': 'portuguese',
+        'sw': 'swahili',
+        'ar': 'arabic'
+    }
+    new_translations = {'en': ENGLISH_TRANSLATIONS}
+    progress_bar = st.progress(0)
+    total = len(target_langs) * len(ENGLISH_TRANSLATIONS)
+    count = 0
+    for lang_code, lang_name in target_langs.items():
+        st.write(f"Translating to {lang_name}...")
+        trans_dict = {}
+        for key, value in ENGLISH_TRANSLATIONS.items():
+            # Skip keys that are emojis or have special formatting
+            if value.startswith(('⚠️', '🧪', '📊', '🔍', '📁', '📸', '🎯', '📋', '🔌', '📱', '💳', '👛', '🕵️', '🏛️', '📚', '🪙', '🔎', '📄', '📎', '👥', '⚙️', 'ℹ️', '⚖️', '🔒', '📜', '🤖', '🌍', '📈', '🤝', '🔄', '💰', '🎙️', '🧠')):
+                trans_dict[key] = value  # keep emojis
+            else:
+                try:
+                    translated = GoogleTranslator(source='auto', target=lang_name).translate(value)
+                    trans_dict[key] = translated
+                except Exception as e:
+                    trans_dict[key] = value  # fallback
+            count += 1
+            progress_bar.progress(count / total)
+        new_translations[lang_code] = trans_dict
+    # Save to global and file
+    TRANSLATIONS.update(new_translations)
+    save_translations()
+    st.success("Translations generated successfully! Please refresh the page.")
+    return True
 
 # ==================== BRANDING & CUSTOM CSS ====================
 def apply_luxury_theme():
@@ -289,61 +571,6 @@ def validate_file_upload(uploaded_file, max_size_mb=5, allowed_types=None):
     if uploaded_file.type not in allowed_types:
         return False, f"Unsupported file type. Allowed: {', '.join(allowed_types)}"
     return True, "OK"
-
-# ==================== MULTI-LANGUAGE SUPPORT ====================
-TRANSLATIONS = {
-    'en': {
-        'dashboard': 'Dashboard', 'receipts': 'Receipts', 'transactions': 'Transactions', 'wallets': 'Wallets',
-        'total_value': 'Total Value', 'pending_tasks': 'Pending Tasks', 'sign_in': 'Sign In', 'email': 'Email',
-        'password': 'Password', 'totp_code': 'Authenticator Code', 'submit': 'Submit', 'welcome': 'Welcome to ARAI Africa',
-        'save': 'Save', 'cancel': 'Cancel', 'delete': 'Delete', 'search': 'Search', 'export': 'Export', 'filter': 'Filter',
-        'clear': 'Clear', 'confirm_delete': 'Are you sure you want to delete?', 'required': 'This field is required',
-        'invalid_date': 'Invalid date format', 'invalid_amount': 'Amount must be a positive number', 'auto_saved': 'Draft auto-saved',
-        'tour_next': 'Next', 'tour_prev': 'Previous', 'tour_finish': 'Finish Tour',
-        'tour_step1': 'Welcome to ARAI Africa! This is your dashboard.', 'tour_step2': 'Use the sidebar to navigate between modules.',
-        'tour_step3': 'Hover over ? icons for help.', 'tour_step4': 'Press Ctrl+S to save forms, Ctrl+F to search tables.',
-        'receipt_ocr': 'Receipt OCR', 'batch_import': 'Batch Import', 'similarity': 'Similarity Scoring',
-        'predictive': 'Predictive Matching', 'workflows': 'Workflows', 'integrations': 'Integrations',
-        'mobile_money': 'Mobile Money', 'gateways': 'Payment Gateways', 'multi_wallet': 'Multi-Wallet',
-        'tax_intel': 'Tax Intelligence', 'continuous_audit': 'Continuous Audit', 'aml_cft': 'AML/CFT',
-        'regulatory': 'Regulatory', 'compliance_kb': 'Compliance KB', 'crypto': 'Crypto', 'graph_fraud': 'Graph Fraud',
-        'compliance_search': 'Compliance Search', 'xml_export': 'XML Export', 'documents': 'Documents',
-        'user_activity': 'User Activity', 'settings': 'Settings', 'help': 'Help', 'fraud_prob': 'Fraud Probability',
-        'time_pred': 'Audit Duration', 'problem_area': 'Problem Areas', 'resource': 'Resource Allocation',
-        'churn': 'Client Churn', 'controls': 'Controls Monitor', 'audit_program': 'Audit Program',
-        'cross_client': 'Cross-Client', 'tax_dispute': 'Tax Dispute', 'staff_retention': 'Staff Retention',
-        'capacity': 'Capacity Plan', 'industry_trend': 'Industry Trend', 'multi_bank': 'Multi-Bank Parser',
-        'am_testing': '🧪 AM Testing', 'sales_monitor': 'Sales Monitoring', 'business_dev': 'Business Dev',
-        'landlords': 'Landlord Payments', 'flighting': 'Campaign Flighting', 'capex': 'CAPEX Projects',
-        'petty_cash': 'Petty Cash', 'run_audit': 'Run Audit', 'scan_receipt': 'Scan Receipt',
-        'quick_actions': 'Quick Actions', 'recent_receipts': 'Recent Receipts', 'aml_alerts': 'AML Alerts',
-        'no_active_alerts': 'No active alerts', 'total_spent': 'Total Spent', 'role': 'Role',
-        'dark_mode': 'Dark Mode', 'language': 'Language', 'record_sale': 'Record Sale', 'add_sales_activity': 'Add Sales Activity',
-        'sales_person': 'Sales Person', 'amount': 'Amount', 'client_name': 'Client Name', 'product_service': 'Product/Service',
-        'date': 'Date', 'notes': 'Notes', 'performance_by_sales_person': 'Performance by Sales Person',
-        'kpi_name': 'KPI Name', 'target': 'Target', 'achieved': 'Achieved', 'quarter': 'Quarter',
-        'save_kpi': 'Save KPI', 'add_landlord': 'Add Landlord', 'landlord_name': 'Landlord Name',
-        'property_name': 'Property Name', 'monthly_rent': 'Monthly Rent', 'due_day': 'Due Day of Month',
-        'record_payment': 'Record Payment', 'amount_paid': 'Amount Paid', 'reference': 'Reference',
-        'project_name': 'Project Name', 'client': 'Client', 'billboard_size': 'Billboard Size', 'site': 'Site',
-        'due_date': 'Due Date', 'status': 'Status', 'created_by': 'Created By', 'add_project': 'Add Campaign Project',
-        'upcoming_projects': 'Upcoming Projects', 'project_calendar': 'Project Calendar',
-        'teams_integration': 'Microsoft Teams Integration', 'teams_webhook_url': 'Teams Webhook URL',
-        'send_to_teams': 'Send to Teams', 'campaign_flighting': 'Campaign Flighting',
-        'legal_disclaimer': '⚠️ **Legal Disclaimer:** ARAI Africa provides analytical tools only. It does not constitute legal, financial, or audit advice. Users are solely responsible for compliance with all applicable laws. See our Terms of Service and Privacy Policy.',
-        'terms_of_service': 'Terms of Service', 'privacy_policy': 'Privacy Policy',
-        'delete_my_data': 'Delete My Data', 'confirm_deletion': 'Type \'DELETE\' to confirm permanent deletion of all your data.',
-        'delete_button': 'Delete My Account & Data', 'data_deleted': 'Data deleted. You will be logged out.',
-        'consent_required': 'You must agree to the Terms of Service and Privacy Policy to use ARAI Africa.',
-        'i_agree': 'I have read and agree to the Terms of Service and Privacy Policy.',
-        'continue': 'Continue', 'view_terms': 'View Terms of Service', 'view_privacy': 'View Privacy Policy',
-        'current_language': 'Current language'
-    },
-    'fr': {}, 'pt': {}, 'sw': {}, 'ar': {}
-}
-def t(key):
-    lang = st.session_state.get('language', 'en')
-    return TRANSLATIONS.get(lang, TRANSLATIONS['en']).get(key, key)
 
 # ==================== HELPER FUNCTIONS ====================
 def format_currency(amount, currency='USD'):
@@ -1524,7 +1751,7 @@ def user_activity_module():
 
 def settings_module():
     st.markdown(f"## ⚙️ {t('settings')}")
-    tabs = st.tabs([t('general'), t('2fa'), t('email_reports'), t('language'), t('auto_categorization'), t('delete_my_data'), "Organisation Modules"])
+    tabs = st.tabs([t('general'), t('2fa'), t('email_reports'), t('language'), t('auto_categorization'), t('delete_my_data'), "Organisation Modules", "🌐 Translations"])
     with tabs[0]:
         st.session_state.auto_categorize = st.toggle(t('auto_categorization'), st.session_state.get('auto_categorize', True))
         if st.button(t('generate_demo_data')): generate_demo_data(); st.success(t('demo_data_added'))
@@ -1565,6 +1792,13 @@ def settings_module():
             st.rerun()
     with tabs[6]:
         module_management_ui()
+    with tabs[7]:
+        st.markdown("### 🌐 Generate Translations")
+        st.write("Click the button below to generate translations for French, Portuguese, Swahili, and Arabic using Google Translate (free).")
+        st.write("This will create a `translations.json` file that the app will load automatically.")
+        if st.button("Generate Translations File (One-time)"):
+            generate_all_translations()
+            st.success("Done! Please refresh the app.")
 
 def help_module():
     st.markdown(f"## ℹ️ {t('help')}")
@@ -2531,7 +2765,7 @@ def luxury_login():
         st.markdown("---")
         st.caption("Demo: admin@arai.africa / admin123")
 
-# ==================== SIDEBAR (DYNAMIC, INCLUDES NEW REVOLUTIONARY MODULES) ====================
+# ==================== SIDEBAR (DYNAMIC) ====================
 def luxury_sidebar():
     with st.sidebar:
         st.markdown("""
@@ -2560,7 +2794,7 @@ def luxury_sidebar():
         st.caption(f"{t('current_language')}: {lang_sel.upper()}")
         st.markdown("---")
         
-        # Core modules (always shown) + new revolutionary modules
+        # Core modules (always shown) + revolutionary modules
         core_modules = [
             ("🏠", "dashboard", t('dashboard')),
             ("📸", "ocr", t('receipt_ocr')),
@@ -2600,7 +2834,6 @@ def luxury_sidebar():
             ("🕸️", "fraud_net", "Fraud Prevention"),
             ("💰", "investment", "Investment Optimizer"),
             ("🎙️", "voice", "Voice Command"),
-            # BRAIN module
             ("🧠", "brain", "Brain Assistant"),
         ]
         
@@ -2722,7 +2955,6 @@ def main():
         'capacity': capacity_planning_module,
         'industry_trend': industry_trend_module,
         'multi_bank': multi_bank_module,
-        # Revolutionary modules
         'afa': autonomous_financial_agent,
         'treasury': global_treasury_cockpit,
         'cashflow': predictive_cash_flow,
@@ -2733,7 +2965,6 @@ def main():
         'fraud_net': fraud_prevention_net,
         'investment': treasury_investment_optimizer,
         'voice': voice_financial_command,
-        # BRAIN module
         'brain': render_brain_widget,
     }
     # Add enabled plugins
