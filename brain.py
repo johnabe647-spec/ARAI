@@ -12,7 +12,7 @@ import uuid
 import sqlite3
 from datetime import datetime
 
-# Updated imports for LangChain >= 0.1.0
+# Correct imports for LangChain >= 0.1.0
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tools import Tool
@@ -27,17 +27,14 @@ warnings.filterwarnings("ignore")
 # 1. Live data fetching (stocks, forex, crypto, news, search)
 # ------------------------------------------------------------
 def get_live_forex(from_curr="USD", to_curr="KES"):
-    """Get live exchange rate (free API, no key required)"""
     try:
         url = f"https://api.exchangerate-api.com/v4/latest/{from_curr}"
         resp = requests.get(url, timeout=5).json()
-        rate = resp['rates'].get(to_curr)
-        return rate
+        return resp['rates'].get(to_curr)
     except Exception:
         return None
 
 def get_stock_price(symbol):
-    """Get stock price from Alpha Vantage (free tier, requires API key)"""
     try:
         key = st.secrets.get("ALPHA_VANTAGE_API_KEY")
         if not key:
@@ -50,7 +47,6 @@ def get_stock_price(symbol):
         return f"Error: {str(e)}"
 
 def get_crypto_price(coin_id="bitcoin"):
-    """CoinGecko free API (no key)"""
     try:
         url = f"https://api.coingecko.com/api/v3/simple/price?ids={coin_id}&vs_currencies=usd"
         data = requests.get(url, timeout=5).json()
@@ -59,7 +55,6 @@ def get_crypto_price(coin_id="bitcoin"):
         return None
 
 def get_africa_news():
-    """RSS feeds from African financial sources"""
     feeds = [
         "https://www.cnbcafrica.com/feed/",
         "https://www.businessdailyafrica.com/rss",
@@ -76,7 +71,6 @@ def get_africa_news():
     return articles[:5]
 
 def search_web(query):
-    """Live web search using Serper.dev (requires API key)"""
     key = st.secrets.get("SERPER_API_KEY")
     if not key:
         return [{"title": "API key missing", "snippet": "Set SERPER_API_KEY in secrets.", "link": ""}]
@@ -100,11 +94,11 @@ llm = ChatOpenAI(
 )
 
 tools = [
-    Tool(name="Forex", func=lambda q: get_live_forex(), description="Get live exchange rate between two currencies."),
-    Tool(name="StockPrice", func=lambda s: get_stock_price(s), description="Get current stock price for a given symbol (e.g., AAPL, SAFCOM.NR)."),
-    Tool(name="CryptoPrice", func=lambda c: get_crypto_price(c), description="Get crypto price in USD (e.g., bitcoin, ethereum)."),
-    Tool(name="News", func=lambda _: get_africa_news(), description="Get latest African financial news."),
-    Tool(name="WebSearch", func=search_web, description="Search the web for current information."),
+    Tool(name="Forex", func=lambda q: get_live_forex(), description="Get live exchange rate."),
+    Tool(name="StockPrice", func=lambda s: get_stock_price(s), description="Get stock price."),
+    Tool(name="CryptoPrice", func=lambda c: get_crypto_price(c), description="Get crypto price in USD."),
+    Tool(name="News", func=lambda _: get_africa_news(), description="Latest African financial news."),
+    Tool(name="WebSearch", func=search_web, description="Search the web."),
 ]
 
 agent = initialize_agent(
@@ -115,10 +109,9 @@ agent = initialize_agent(
 )
 
 # ------------------------------------------------------------
-# 3. Suggestion storage (database)
+# 3. Suggestion storage
 # ------------------------------------------------------------
 def store_suggestion(suggestion_text):
-    """Save user feature request to SQLite"""
     conn = sqlite3.connect("arai_africa.db")
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS feature_suggestions
@@ -130,24 +123,21 @@ def store_suggestion(suggestion_text):
     conn.close()
 
 # ------------------------------------------------------------
-# 4. Action execution (call internal ARAI functions)
+# 4. Action execution (calls internal ARAI functions)
 # ------------------------------------------------------------
-# Import main app functions safely (avoid circular import)
 def _safe_import():
     try:
-        from arai_africa import add_receipt, aml_monitoring, load_transactions, add_notification
+        from app import add_receipt, aml_monitoring, load_transactions, add_notification
         return add_receipt, aml_monitoring, load_transactions, add_notification
     except ImportError:
-        # Fallback if main file has a different name
         try:
-            from app import add_receipt, aml_monitoring, load_transactions, add_notification
+            from arai_africa import add_receipt, aml_monitoring, load_transactions, add_notification
             return add_receipt, aml_monitoring, load_transactions, add_notification
         except ImportError:
             return None, None, None, None
 
 def execute_action(action_name, params=None):
-    """Execute a known internal action"""
-    add_receipt, aml_monitoring, load_transactions, add_notification = _safe_import()
+    add_receipt, aml_monitoring, load_transactions, _ = _safe_import()
     if add_receipt is None:
         return "Action not available (main app functions not imported)."
 
@@ -161,24 +151,21 @@ def execute_action(action_name, params=None):
             receipt_id = add_receipt(merchant, amount, tax, date, "brain_entry", currency=currency)
             return f"Receipt added for {merchant} of {amount} {currency}. ID: {receipt_id}"
         except Exception as e:
-            return f"Failed to add receipt: {str(e)}"
+            return f"Failed: {str(e)}"
 
     elif action_name == "run_aml":
         txs = load_transactions()
         alerts = aml_monitoring(txs)
-        return f"AML scan complete. Found {len(alerts)} alerts: {alerts[:3]}" if alerts else "No AML alerts found."
+        return f"AML scan complete. Found {len(alerts)} alerts: {alerts[:3]}" if alerts else "No AML alerts."
 
     elif action_name == "run_audit":
         return "Audit feature coming soon."
-
-    elif action_name == "generate_report":
-        return "Report generation not yet implemented."
 
     else:
         return f"Action '{action_name}' not recognized."
 
 # ------------------------------------------------------------
-# 5. Memory (Chroma vector DB)
+# 5. Memory (Chroma)
 # ------------------------------------------------------------
 _chroma_client = None
 _memory_collection = None
@@ -202,7 +189,6 @@ def get_memory_collection():
     return _memory_collection
 
 def remember(user_id, text):
-    """Store interaction in memory"""
     collection = get_memory_collection()
     if collection:
         try:
@@ -215,7 +201,6 @@ def remember(user_id, text):
             pass
 
 def recall(user_id, query):
-    """Retrieve relevant past interactions"""
     collection = get_memory_collection()
     if collection:
         try:
@@ -227,24 +212,19 @@ def recall(user_id, query):
     return []
 
 # ------------------------------------------------------------
-# 6. Core reasoning (intent classification + action or Q&A)
+# 6. Core reasoning (intent classification)
 # ------------------------------------------------------------
 def brain_query_with_actions(user_input, user_id="anonymous"):
-    # Retrieve past context
     past = recall(user_id, user_input)
-    context_prompt = ""
-    if past:
-        context_prompt = f"Previous relevant conversation: {past}\n"
+    context_prompt = f"Previous relevant conversation: {past}\n" if past else ""
 
-    # First, ask LLM to classify intent
     system_msg = SystemMessage(content="""
-    You are ARAI Brain, an assistant inside a financial platform. Your task:
-    - If the user wants to perform an action that is available (add receipt, run AML, run audit, generate report), respond with a JSON object: {"action": "action_name", "params": {...}}
-    - If the user asks a general question (finance, help, etc.), respond with "question: <your concise answer>".
-    - If the user asks for something clearly impossible or not in the platform, respond with "unavailable: <explanation>".
-    Available actions: add_receipt, run_aml, run_audit, generate_report.
-    For add_receipt, params should include merchant, amount, tax, date, currency (optional).
-    Do not add any extra text outside the JSON or the "question:" prefix.
+    You are ARAI Brain, an assistant inside a financial platform.
+    - If user wants an action (add receipt, run AML, run audit), respond with JSON: {"action": "action_name", "params": {...}}
+    - If general question, respond with "question: <answer>".
+    - If impossible, respond with "unavailable: <explanation>".
+    Available actions: add_receipt, run_aml, run_audit.
+    For add_receipt, params: merchant, amount, tax, date, currency (optional).
     """)
     human_msg = HumanMessage(content=context_prompt + user_input)
     try:
@@ -252,13 +232,11 @@ def brain_query_with_actions(user_input, user_id="anonymous"):
     except Exception as e:
         return f"⚠️ Brain error: {str(e)}"
 
-    # Handle unavailable
     if response.startswith("unavailable:"):
         missing = response.replace("unavailable:", "").strip()
         store_suggestion(missing)
-        return f"❌ That feature is not yet available. Your suggestion has been noted. Thank you!"
+        return f"❌ That feature is not yet available. Suggestion noted."
 
-    # Handle action
     if response.startswith("{\"action\""):
         try:
             action_json = json.loads(response)
@@ -269,7 +247,6 @@ def brain_query_with_actions(user_input, user_id="anonymous"):
         except Exception as e:
             return f"⚠️ Could not execute action: {str(e)}"
 
-    # Otherwise, treat as question and use the agent (live data)
     try:
         agent_response = agent.run(user_input)
         return agent_response
@@ -277,10 +254,9 @@ def brain_query_with_actions(user_input, user_id="anonymous"):
         return f"⚠️ Brain search failed: {str(e)}"
 
 # ------------------------------------------------------------
-# 7. Proactive insights (notifications)
+# 7. Proactive insights
 # ------------------------------------------------------------
 def proactive_insights():
-    """Check for important events and push notifications"""
     _, aml_monitoring, load_transactions, add_notification = _safe_import()
     if add_notification is None:
         return
@@ -289,14 +265,14 @@ def proactive_insights():
         alerts = aml_monitoring(txs)
         if alerts:
             add_notification("🧠 Brain Alert", f"Detected {len(alerts)} potential AML issues.", "warning")
-        # Check for upcoming landlord payments (if table exists)
+        # Upcoming landlord payments
         conn = sqlite3.connect("arai_africa.db")
         c = conn.cursor()
         try:
             c.execute("SELECT name, next_due_date FROM landlords WHERE org_id=? AND next_due_date BETWEEN date('now') AND date('now','+3 days')",
                       (st.session_state.get("user", {}).get("org_id", ""),))
-            due_landlords = c.fetchall()
-            for name, date in due_landlords:
+            due = c.fetchall()
+            for name, date in due:
                 add_notification("🧠 Rent Reminder", f"Rent for {name} due on {date}.", "info")
         except:
             pass
@@ -308,48 +284,37 @@ def proactive_insights():
 # 8. Streamlit UI Widget
 # ------------------------------------------------------------
 def render_brain_widget():
-    """Render the chat interface in the Streamlit app"""
     st.markdown("### 🧠 ARAI Brain")
-    st.caption("Ask me anything about finance, your data, or how to use ARAI.")
+    st.caption("Ask me about finance, your data, or how to use ARAI.")
 
     if "brain_messages" not in st.session_state:
         st.session_state.brain_messages = []
         st.session_state.brain_proactive_shown = False
 
-    # Show proactive insights once per session
     if not st.session_state.brain_proactive_shown:
         proactive_insights()
         st.session_state.brain_proactive_shown = True
 
-    # Chat history
     for msg in st.session_state.brain_messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-    # Input
     if prompt := st.chat_input("Type your question or command..."):
-        # Store user message
         st.session_state.brain_messages.append({"role": "user", "content": prompt})
         with st.chat_message("user"):
             st.markdown(prompt)
 
-        # Get user identifier for memory
         user_id = st.session_state.get("user", {}).get("email", "anonymous")
-
-        # Remember interaction (store for future)
         remember(user_id, f"User asked: {prompt}")
 
-        # Get brain response
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 answer = brain_query_with_actions(prompt, user_id)
             st.markdown(answer)
 
-        # Store assistant response
         st.session_state.brain_messages.append({"role": "assistant", "content": answer})
         remember(user_id, f"Brain answered: {answer[:200]}")
 
-    # Optional: clear history button
     if st.button("Clear conversation"):
         st.session_state.brain_messages = []
         st.rerun()
