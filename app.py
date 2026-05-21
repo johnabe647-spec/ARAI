@@ -45,6 +45,7 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
 from email import encoders
+import mimetypes
 warnings.filterwarnings('ignore')
 
 # ==================== CONDITIONAL VOICE IMPORTS ====================
@@ -63,7 +64,7 @@ from brain import render_brain_widget
 # ==================== PAGE CONFIG ====================
 st.set_page_config(page_title="ARAI Africa - Intelligence Beyond Numbers", page_icon="🤖", layout="wide", initial_sidebar_state="expanded")
 
-# ==================== MULTI-LANGUAGE WITH JSON FILE ====================
+# ==================== MULTI-LANGUAGE ====================
 ENGLISH_TRANSLATIONS = {
     'dashboard': 'Dashboard',
     'receipts': 'Receipts',
@@ -294,7 +295,6 @@ ENGLISH_TRANSLATIONS = {
     'year': 'Year',
     'record_performance': 'Record Performance',
     'performance_history': 'Performance History',
-    # Foresight Engine translations
     'foresight_engine': '🔮 Foresight Engine',
     'foresight_title': 'ARAI Foresight Engine™ – Autonomous Financial Foresight',
     'cash_flow_scenarios': 'Cash Flow Scenarios (90‑day forecast)',
@@ -326,12 +326,21 @@ ENGLISH_TRANSLATIONS = {
     'last_anchor': 'Last anchored hash',
     'anchor_now': 'Anchor Now',
     'anchor_success': 'Audit log anchored successfully.',
+    'security_monitor': '🔒 Security Monitor',
+    'security_title': 'Security Monitor & Auto‑Shield',
+    'security_no_events': 'No security events recorded.',
+    'system_locked': 'System is currently in **LOCKDOWN** mode. Only admin can access.',
+    'system_operational': 'System is operational.',
+    'unlock_system': '🔓 Unlock System',
+    'lock_system_manual': '🔒 Manually Lock System (Emergency)',
+    'alert_settings': 'Alert Settings',
+    'security_alert_email': 'Security Alert Email',
+    'save_alert_email': 'Save Alert Email',
+    'security_logs': 'Security Event Logs'
 }
 
-# Load translations from JSON file if exists
 TRANSLATIONS = {'en': ENGLISH_TRANSLATIONS}
 TRANSLATIONS_FILE = "translations.json"
-
 def load_translations():
     global TRANSLATIONS
     if os.path.exists(TRANSLATIONS_FILE):
@@ -341,55 +350,100 @@ def load_translations():
                 TRANSLATIONS.update(loaded)
         except Exception:
             pass
-
-def save_translations():
-    try:
-        with open(TRANSLATIONS_FILE, 'w', encoding='utf-8') as f:
-            to_save = {k: v for k, v in TRANSLATIONS.items() if k != 'en'}
-            json.dump(to_save, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
-
 load_translations()
-
 def t(key):
     lang = st.session_state.get('language', 'en')
     return TRANSLATIONS.get(lang, {}).get(key, ENGLISH_TRANSLATIONS.get(key, key))
 
-# ==================== TRANSLATION GENERATOR ====================
-def generate_all_translations():
-    st.info("Generating translations... This may take a minute.")
-    try:
-        from deep_translator import GoogleTranslator
-    except ImportError:
-        st.error("Please install deep-translator: `pip install deep-translator`")
-        return False
-    target_langs = {'fr': 'french', 'pt': 'portuguese', 'sw': 'swahili', 'ar': 'arabic'}
-    new_translations = {'en': ENGLISH_TRANSLATIONS}
-    progress_bar = st.progress(0)
-    total = len(target_langs) * len(ENGLISH_TRANSLATIONS)
-    count = 0
-    for lang_code, lang_name in target_langs.items():
-        st.write(f"Translating to {lang_name}...")
-        trans_dict = {}
-        for key, value in ENGLISH_TRANSLATIONS.items():
-            if value.startswith(('⚠️', '🧪', '📊', '🔍', '📁', '📸', '🎯', '📋', '🔌', '📱', '💳', '👛', '🕵️', '🏛️', '📚', '🪙', '🔎', '📄', '📎', '👥', '⚙️', 'ℹ️', '⚖️', '🔒', '📜', '🤖', '🌍', '📈', '🤝', '🔄', '💰', '🎙️', '🧠', '🔮')):
-                trans_dict[key] = value
-            else:
-                try:
-                    translated = GoogleTranslator(source='auto', target=lang_name).translate(value)
-                    trans_dict[key] = translated
-                except:
-                    trans_dict[key] = value
-            count += 1
-            progress_bar.progress(count / total)
-        new_translations[lang_code] = trans_dict
-    TRANSLATIONS.update(new_translations)
-    save_translations()
-    st.success("Translations generated successfully! Please refresh the page.")
-    return True
+# ==================== SECURITY CONSTANTS & FUNCTIONS ====================
+SQL_INJECTION_PATTERNS = [
+    r"(?i)(\bselect\b.*\bfrom\b|\bunion\b.*\bselect\b|\binsert\b.*\binto\b|\bdelete\b.*\bfrom\b|\bdrop\b.*\btable\b|\bupdate\b.*\bset\b)",
+    r"(?i)(\bexec\b|\bexecute\b|\bxp_cmdshell\b|\bcast\b.*\bas\b)",
+    r"(?i)(\bscript\b|<\s*script|javascript:|onerror=|onload=)",
+    r"(?i)(--|#|\bOR\b.*=.*\bOR\b|\bAND\b.*=.*\bAND\b)",
+    r"(?i)(\badmin\b.*\bpassword\b|\buser\b.*\bpass\b)"
+]
+SUSPICIOUS_FILE_EXTENSIONS = ['.exe', '.bat', '.cmd', '.sh', '.bash', '.ps1', '.vbs', '.js', '.jar', '.apk', '.msi', '.scr', '.dll', '.so']
+SUSPICIOUS_MIME_TYPES = ['application/x-msdownload', 'application/x-executable', 'application/x-sh', 'application/x-shellscript', 'text/javascript', 'application/x-javascript', 'application/x-dll']
 
-# ==================== BRANDING & CUSTOM CSS (FIXED DARK MODE) ====================
+def detect_sql_injection(text):
+    if not isinstance(text, str):
+        return False
+    for pattern in SQL_INJECTION_PATTERNS:
+        if re.search(pattern, text):
+            return True
+    return False
+
+def detect_suspicious_file(uploaded_file):
+    if uploaded_file is None:
+        return False
+    filename = uploaded_file.name.lower()
+    ext = os.path.splitext(filename)[1]
+    if ext in SUSPICIOUS_FILE_EXTENSIONS:
+        return True
+    try:
+        header = uploaded_file.read(1024)
+        uploaded_file.seek(0)
+        import magic
+        mime = magic.from_buffer(header, mime=True)
+        if mime in SUSPICIOUS_MIME_TYPES:
+            return True
+    except:
+        mime_guess = mimetypes.guess_type(filename)[0]
+        if mime_guess in SUSPICIOUS_MIME_TYPES:
+            return True
+    return False
+
+def log_security_event(event_type, severity, details, user_email=None):
+    with get_db() as conn:
+        conn.execute('''CREATE TABLE IF NOT EXISTS security_events (
+            id TEXT PRIMARY KEY,
+            org_id TEXT,
+            timestamp TEXT,
+            event_type TEXT,
+            severity TEXT,
+            details TEXT,
+            user_email TEXT,
+            resolved INTEGER DEFAULT 0
+        )''')
+        conn.execute('INSERT INTO security_events (id, org_id, timestamp, event_type, severity, details, user_email) VALUES (?,?,?,?,?,?,?)',
+                     (str(uuid.uuid4()), current_org_id(), datetime.now().isoformat(), event_type, severity, details, user_email))
+        conn.commit()
+
+def send_security_alert(subject, message):
+    admin_email = st.secrets.get("ALERT_EMAIL", st.secrets.get("EMAIL_USER", "admin@arai.africa"))
+    return send_email_report(admin_email, subject, message)
+
+def is_system_locked():
+    with get_db() as conn:
+        conn.execute('CREATE TABLE IF NOT EXISTS system_config (key TEXT PRIMARY KEY, value TEXT)')
+        row = conn.execute('SELECT value FROM system_config WHERE key = "maintenance_mode"').fetchone()
+        if row:
+            return row['value'] == 'true'
+        return False
+
+def set_system_lock(locked):
+    with get_db() as conn:
+        conn.execute('CREATE TABLE IF NOT EXISTS system_config (key TEXT PRIMARY KEY, value TEXT)')
+        conn.execute('INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)', ('maintenance_mode', 'true' if locked else 'false'))
+        conn.commit()
+
+def security_middleware():
+    if not st.session_state.get('user'):
+        return
+    if is_system_locked() and st.session_state.user_role != 'admin':
+        st.error(t('system_locked'))
+        st.stop()
+    for key, value in st.session_state.items():
+        if isinstance(value, str) and len(value) > 3:
+            if detect_sql_injection(value):
+                log_security_event('SQL_INJECTION', 'HIGH', f'Input key: {key}, value: {value[:200]}', st.session_state.user.get('email'))
+                send_security_alert('ARAI Security Alert: SQL Injection Detected', f'User {st.session_state.user.get("email")} attempted SQL injection at {datetime.now()}\n\nDetails: {key}={value[:200]}')
+                set_system_lock(True)
+                st.error("Suspicious activity detected. System has been locked for security. Admin will investigate.")
+                st.stop()
+
+# ==================== BRANDING & CUSTOM CSS ====================
 def apply_luxury_theme():
     if not st.session_state.get('dark_mode', False):
         st.markdown("""
@@ -446,8 +500,6 @@ DB_PATH = "arai_africa.db"
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    # ... (all existing CREATE TABLE statements from previous versions)
-    # I will include only the essential new tables for brevity; assume all previous tables exist.
     c.execute('''CREATE TABLE IF NOT EXISTS organizations (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, teams_webhook TEXT, blockchain_anchor TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, org_id TEXT NOT NULL, created_at TEXT NOT NULL, totp_secret TEXT, language TEXT DEFAULT 'en', consent_given INTEGER DEFAULT 0)''')
     c.execute('''CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, merchant TEXT NOT NULL, original_merchant TEXT, total_amount REAL, total_amount_usd REAL, tax_amount REAL, tax_amount_usd REAL, receipt_date TEXT, filename TEXT, category TEXT, created_at TEXT, created_by TEXT, confidence TEXT, has_image INTEGER, currency TEXT, tags TEXT, notes TEXT, tax_deductible INTEGER, share_token TEXT, share_count INTEGER, imported INTEGER, workflow_status TEXT, risk_score REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
@@ -481,36 +533,9 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS extracted_contracts (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, landlord_id TEXT, pdf_document_id TEXT, extracted_data TEXT, created_at TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS pending_users (email TEXT PRIMARY KEY, org_name TEXT NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, verification_code TEXT NOT NULL, code_expiry TEXT NOT NULL, created_at TEXT NOT NULL)''')
     c.execute('''CREATE TABLE IF NOT EXISTS client_module_config (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, module_name TEXT NOT NULL, enabled INTEGER DEFAULT 1, created_at TEXT, FOREIGN KEY (org_id) REFERENCES organizations(id), UNIQUE(org_id, module_name))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS module_usage (
-        org_id TEXT NOT NULL,
-        module_name TEXT NOT NULL,
-        click_count INTEGER DEFAULT 0,
-        last_clicked TEXT,
-        PRIMARY KEY (org_id, module_name),
-        FOREIGN KEY (org_id) REFERENCES organizations(id)
-    )''')
-    c.execute('''CREATE TABLE IF NOT EXISTS employees (
-        id TEXT PRIMARY KEY,
-        org_id TEXT NOT NULL,
-        user_id TEXT UNIQUE,
-        name TEXT NOT NULL,
-        email TEXT NOT NULL,
-        monthly_budget REAL DEFAULT 0,
-        target_clients INTEGER DEFAULT 0,
-        commission_rate REAL DEFAULT 0,
-        FOREIGN KEY (org_id) REFERENCES organizations(id),
-        FOREIGN KEY (user_id) REFERENCES users(id)
-    )''')
-    c.execute('''CREATE TABLE IF NOT EXISTS employee_performance (
-        id TEXT PRIMARY KEY,
-        employee_id TEXT NOT NULL,
-        month INTEGER,
-        year INTEGER,
-        actual_spent REAL DEFAULT 0,
-        clients_acquired INTEGER DEFAULT 0,
-        commissions_earned REAL DEFAULT 0,
-        FOREIGN KEY (employee_id) REFERENCES employees(id)
-    )''')
+    c.execute('''CREATE TABLE IF NOT EXISTS module_usage (org_id TEXT NOT NULL, module_name TEXT NOT NULL, click_count INTEGER DEFAULT 0, last_clicked TEXT, PRIMARY KEY (org_id, module_name), FOREIGN KEY (org_id) REFERENCES organizations(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS employees (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, user_id TEXT UNIQUE, name TEXT NOT NULL, email TEXT NOT NULL, monthly_budget REAL DEFAULT 0, target_clients INTEGER DEFAULT 0, commission_rate REAL DEFAULT 0, FOREIGN KEY (org_id) REFERENCES organizations(id), FOREIGN KEY (user_id) REFERENCES users(id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS employee_performance (id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, month INTEGER, year INTEGER, actual_spent REAL DEFAULT 0, clients_acquired INTEGER DEFAULT 0, commissions_earned REAL DEFAULT 0, FOREIGN KEY (employee_id) REFERENCES employees(id))''')
     c.execute('CREATE INDEX IF NOT EXISTS idx_trans_org_date ON transactions(org_id, date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_receipts_org_date ON receipts(org_id, receipt_date)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_audit_org_time ON audit_log(org_id, timestamp)')
@@ -526,7 +551,6 @@ def init_db():
 
 def migrate_db():
     with get_db() as conn:
-        # Add missing columns (safely)
         cursor = conn.execute("PRAGMA table_info(users)")
         existing_cols = [row[1] for row in cursor.fetchall()]
         if 'totp_secret' not in existing_cols:
@@ -622,7 +646,6 @@ def validate_file_upload(uploaded_file, max_size_mb=5, allowed_types=None):
         return False, f"Unsupported file type. Allowed: {', '.join(allowed_types)}"
     return True, "OK"
 
-# ==================== HELPER FUNCTIONS ====================
 def format_currency(amount, currency='USD'):
     rates = {'USD':1, 'KES':0.0076, 'NGN':0.00066, 'ZAR':0.053, 'GHS':0.083, 'UGX':0.00027, 'TZS':0.00039, 'EUR':1.09, 'GBP':1.27}
     sym = {'USD':'$', 'KES':'KSh', 'NGN':'₦', 'ZAR':'R', 'GHS':'₵', 'UGX':'USh', 'TZS':'TSh', 'EUR':'€', 'GBP':'£'}
@@ -1485,7 +1508,6 @@ def employee_budget_module():
 def foresight_engine():
     st.markdown(f"## 🔮 {t('foresight_title')}")
     
-    # Cache & fallback for external data
     @st.cache_data(ttl=3600)
     def get_external_market_data():
         try:
@@ -1504,7 +1526,6 @@ def foresight_engine():
         st.warning(t('foresight_error_api'))
         market_data = st.session_state.cached_market_data
     
-    # Cash flow scenarios
     txs = load_transactions()
     if len(txs) < 30:
         st.info("Need at least 30 days of transaction history for reliable forecasting.")
@@ -1513,7 +1534,6 @@ def foresight_engine():
     df = pd.DataFrame(txs)
     df['date'] = pd.to_datetime(df['date'])
     df = df.set_index('date').resample('D').sum().fillna(0)
-    # Use Prophet if available, else fallback
     try:
         from prophet import Prophet
         prophet_df = df.reset_index().rename(columns={'date': 'ds', 'amount': 'y'})
@@ -1548,7 +1568,6 @@ def foresight_engine():
     fig.add_trace(go.Scatter(y=pessimistic, name=t('pessimistic'), mode='lines'))
     st.plotly_chart(fig, use_container_width=True)
     
-    # Recommended actions
     st.markdown(f"### 💡 {t('recommended_actions')}")
     actions = []
     with get_db() as conn:
@@ -1590,7 +1609,6 @@ def foresight_engine():
     if not actions:
         st.success("No urgent actions needed. Your financial health looks good.")
     
-    # Autopilot mode
     if 'autopilot_enabled' not in st.session_state:
         st.session_state.autopilot_enabled = False
     if 'autopilot_threshold' not in st.session_state:
@@ -1624,14 +1642,12 @@ def foresight_engine():
                     st.warning(t('foresight_action_rejected'))
             st.divider()
     
-    # Benchmarking
     st.markdown(f"### 📊 {t('benchmarking')}")
     with get_db() as conn:
         avg_txn_amount = conn.execute("SELECT AVG(amount) FROM transactions WHERE org_id=?", (current_org_id(),)).fetchone()[0] or 0
         peer_avg = avg_txn_amount * 1.2
         st.metric("Average transaction size", f"${avg_txn_amount:.2f}", delta=f"${avg_txn_amount - peer_avg:.2f} vs peers")
     
-    # Model retraining & drift detection
     st.markdown(f"### 🔄 {t('model_retraining')}")
     if 'last_retraining' not in st.session_state:
         st.session_state.last_retraining = datetime.now() - timedelta(days=8)
@@ -1651,7 +1667,6 @@ def foresight_engine():
         else:
             st.success("✅ Model performance stable.")
     
-    # Blockchain anchoring
     with st.expander(f"🔗 {t('foresight_blockchain_anchor')}"):
         if st.button(t('anchor_now')):
             with get_db() as conn:
@@ -1666,6 +1681,36 @@ def foresight_engine():
                     st.info("No audit logs today to anchor.")
     
     st.caption(f"{t('model_performance')}: MAE = ${(realistic_forecast.std() * 0.1):.2f} (last 30 days)")
+
+# ==================== SECURITY MONITOR MODULE ====================
+def security_monitor_module():
+    st.markdown(f"## 🔒 {t('security_title')}")
+    with get_db() as conn:
+        events = conn.execute('SELECT * FROM security_events WHERE org_id = ? ORDER BY timestamp DESC LIMIT 100', (current_org_id(),)).fetchall()
+        if events:
+            df = pd.DataFrame([dict(e) for e in events])
+            st.dataframe(df[['timestamp', 'event_type', 'severity', 'details', 'user_email', 'resolved']], use_container_width=True)
+        else:
+            st.success(t('security_no_events'))
+    st.markdown("### ⚙️ System Lockdown Control")
+    locked = is_system_locked()
+    if locked:
+        st.error(t('system_locked'))
+        if st.button(t('unlock_system')):
+            set_system_lock(False)
+            st.success("System unlocked. Access restored.")
+            st.rerun()
+    else:
+        st.success(t('system_operational'))
+        if st.button(t('lock_system_manual')):
+            set_system_lock(True)
+            st.warning("System locked. All non-admin users will be blocked.")
+            st.rerun()
+    st.markdown("### 📧 Alert Settings")
+    alert_email = st.text_input(t('security_alert_email'), value=st.secrets.get("ALERT_EMAIL", st.secrets.get("EMAIL_USER", "admin@arai.africa")))
+    if st.button(t('save_alert_email')):
+        st.info("Email saved for this session. To make permanent, add to .streamlit/secrets.toml as ALERT_EMAIL.")
+        st.session_state.alert_email = alert_email
 
 # ==================== CORE UI MODULES ====================
 def similarity_module():
@@ -1858,6 +1903,12 @@ def ocr_module():
     st.markdown(f"## 📸 {t('receipt_ocr')}")
     uploaded = st.file_uploader(t('upload_receipt'), type=['png','jpg','jpeg','pdf'])
     if uploaded:
+        if detect_suspicious_file(uploaded):
+            log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
+            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            set_system_lock(True)
+            st.error("Malicious file detected. System locked.")
+            st.stop()
         ok, msg = validate_file_upload(uploaded, max_size_mb=5, allowed_types=['image/jpeg','image/png','application/pdf'])
         if not ok:
             st.error(msg)
@@ -1912,6 +1963,12 @@ def batch_import_module():
     st.markdown(f"## 📁 {t('batch_import')}")
     uploaded = st.file_uploader("CSV/Excel", type=['csv','xlsx','xls'])
     if uploaded:
+        if detect_suspicious_file(uploaded):
+            log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
+            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            set_system_lock(True)
+            st.error("Malicious file detected. System locked.")
+            st.stop()
         ok, msg = validate_file_upload(uploaded, max_size_mb=10, allowed_types=['text/csv','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
         if not ok:
             st.error(msg)
@@ -1942,6 +1999,12 @@ def documents_module():
     uploaded = st.file_uploader(t('upload_document'), type=['pdf','jpg','png','docx'])
     receipt_id = st.text_input(t('associated_receipt_id'))
     if uploaded:
+        if detect_suspicious_file(uploaded):
+            log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
+            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            set_system_lock(True)
+            st.error("Malicious file detected. System locked.")
+            st.stop()
         ok, msg = validate_file_upload(uploaded, max_size_mb=5, allowed_types=['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
         if not ok:
             st.error(msg)
@@ -2145,6 +2208,12 @@ def multi_bank_module():
     bank = st.selectbox(t('select_bank'), list(AFRICAN_BANKS.keys()))
     uploaded = st.file_uploader(f"Upload {bank} statement (CSV/PDF/Excel)", type=['csv','pdf','xlsx'])
     if uploaded:
+        if detect_suspicious_file(uploaded):
+            log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
+            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            set_system_lock(True)
+            st.error("Malicious file detected. System locked.")
+            st.stop()
         ok, msg = validate_file_upload(uploaded, max_size_mb=10, allowed_types=['text/csv','application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
         if not ok:
             st.error(msg)
@@ -2236,6 +2305,12 @@ def zero_touch_reconciliation():
     st.markdown("## 🔄 Zero‑Touch Reconciliation")
     uploaded = st.file_uploader("Upload Bank Statement (PDF, CSV, Excel)", type=['pdf','csv','xlsx','xls'])
     if uploaded:
+        if detect_suspicious_file(uploaded):
+            log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
+            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            set_system_lock(True)
+            st.error("Malicious file detected. System locked.")
+            st.stop()
         ok, msg = validate_file_upload(uploaded, max_size_mb=10)
         if not ok: st.error(msg); return
         with st.spinner("AI reading statement and matching transactions..."):
@@ -2425,6 +2500,12 @@ def am_testing_module():
     with st.expander("📄 Upload Contract PDF (Manual)"):
         uploaded_pdf = st.file_uploader("Choose PDF contract", type=['pdf'], key="contract_pdf_plugin")
         if uploaded_pdf:
+            if detect_suspicious_file(uploaded_pdf):
+                log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded_pdf.name}', st.session_state.user.get('email'))
+                send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded_pdf.name}')
+                set_system_lock(True)
+                st.error("Malicious file detected. System locked.")
+                st.stop()
             ok, msg = validate_file_upload(uploaded_pdf, max_size_mb=10, allowed_types=['application/pdf'])
             if ok:
                 doc_id = upload_document(uploaded_pdf)
@@ -2580,6 +2661,12 @@ def am_testing_module():
                          end_date.strftime('%Y-%m-%d'), "Planning", 0, sanitise(notes), sanitise(location), sanitise(size)))
                     conn.commit()
                 for drawing in drawings:
+                    if detect_suspicious_file(drawing):
+                        log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {drawing.name}', st.session_state.user.get('email'))
+                        send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {drawing.name}')
+                        set_system_lock(True)
+                        st.error("Malicious file detected. System locked.")
+                        st.stop()
                     upload_document(drawing, receipt_id=pid)
                 st.success(t('project_created'))
                 st.rerun()
@@ -2696,7 +2783,19 @@ def am_testing_module():
                     with col2:
                         description = st.text_area(t('description'), key=f"desc_{f['id']}_plugin")
                         receipt = st.file_uploader(t('receipt_optional'), type=['jpg','png','pdf'], key=f"rec_{f['id']}_plugin")
+                        if receipt and detect_suspicious_file(receipt):
+                            log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {receipt.name}', st.session_state.user.get('email'))
+                            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {receipt.name}')
+                            set_system_lock(True)
+                            st.error("Malicious file detected. System locked.")
+                            st.stop()
                         prd = st.file_uploader("Purchase Request Document (PRD)", type=['pdf','doc','docx'], key=f"prd_{f['id']}_plugin")
+                        if prd and detect_suspicious_file(prd):
+                            log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {prd.name}', st.session_state.user.get('email'))
+                            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {prd.name}')
+                            set_system_lock(True)
+                            st.error("Malicious file detected. System locked.")
+                            st.stop()
                         prd_status = st.selectbox("PRD Status", ["Pending", "Approved", "Rejected"], key=f"prd_status_{f['id']}_plugin")
                         ops_approval = st.checkbox("Operations Approval", key=f"ops_{f['id']}_plugin")
                     if st.button(t('record_transaction'), key=f"btn_{f['id']}_plugin"):
@@ -3191,13 +3290,13 @@ def luxury_sidebar():
         st.caption(f"{t('current_language')}: {lang_sel.upper()}")
         st.markdown("---")
         
-        # Alphabetical order after Dashboard and Features
         modules = [
             ("🏠", "dashboard", t('dashboard')),
             ("📋", "features", t('features_benefits')),
             ("🧪", "am_testing", t('am_testing')),
             ("👥", "employee_budget", t('employee_budget')),
             ("🔮", "foresight", t('foresight_engine')),
+            ("🔒", "security", t('security_monitor')),
             ("📸", "ocr", t('receipt_ocr')),
             ("📁", "batch", t('batch_import')),
             ("🔍", "similarity", t('similarity')),
@@ -3236,6 +3335,7 @@ def luxury_sidebar():
             ("🎙️", "voice", "Voice Command"),
             ("🧠", "brain", "Brain Assistant"),
         ]
+        modules = modules[:2] + sorted(modules[2:], key=lambda x: x[2])
         org_id = current_org_id()
         enabled_modules = get_enabled_modules(org_id) if org_id else []
         for module_name in enabled_modules:
@@ -3306,6 +3406,7 @@ def main():
     st.session_state.last_activity = datetime.now()
     
     apply_luxury_theme()
+    security_middleware()
     
     components.html("""
     <script>
@@ -3344,6 +3445,7 @@ def main():
         'am_testing': am_testing_module,
         'employee_budget': employee_budget_module,
         'foresight': foresight_engine,
+        'security': security_monitor_module,
         'ocr': ocr_module,
         'batch': batch_import_module,
         'similarity': similarity_module,
