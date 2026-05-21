@@ -1686,6 +1686,16 @@ def foresight_engine():
 def security_monitor_module():
     st.markdown(f"## 🔒 {t('security_title')}")
     with get_db() as conn:
+        conn.execute('''CREATE TABLE IF NOT EXISTS security_events (
+            id TEXT PRIMARY KEY,
+            org_id TEXT,
+            timestamp TEXT,
+            event_type TEXT,
+            severity TEXT,
+            details TEXT,
+            user_email TEXT,
+            resolved INTEGER DEFAULT 0
+        )''')
         events = conn.execute('SELECT * FROM security_events WHERE org_id = ? ORDER BY timestamp DESC LIMIT 100', (current_org_id(),)).fetchall()
         if events:
             df = pd.DataFrame([dict(e) for e in events])
