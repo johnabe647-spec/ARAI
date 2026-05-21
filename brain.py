@@ -1,6 +1,14 @@
 """
 brain.py – ARAI Africa's intelligent co‑pilot
-Includes market intelligence: rent averages, material prices, deal rating.
+Includes:
+- Live market data (forex, stocks, crypto, news, web search)
+- Market intelligence (rent, material prices, deal rating)
+- OpenAI + Groq fallback (Llama 3)
+- Caching for repeated queries
+- Feature suggestion storage
+- Action execution (add receipt, run AML, etc.)
+- Proactive insights
+- Streamlit chat widget
 """
 
 import streamlit as st
@@ -9,60 +17,34 @@ import feedparser
 import json
 import uuid
 import sqlite3
-from datetime import datetime
+import hashlib
+import time
+from datetime import datetime, timedelta
 from openai import OpenAI
+from groq import Groq
 import warnings
 warnings.filterwarnings("ignore")
 
-# ==================== MARKET INTELLIGENCE FUNCTIONS ====================
-def get_average_rent(country, city, property_type="office"):
-    """
-    Simulate fetching average rent per sqm for a given area.
-    In production, integrate with Numbeo, Zillow API, or local real estate portals.
-    """
-    averages = {
-        ("Kenya", "Nairobi", "office"): 22,
-        ("Kenya", "Nairobi", "retail"): 35,
-        ("Kenya", "Mombasa", "office"): 15,
-        ("Nigeria", "Lagos", "office"): 28,
-        ("South Africa", "Johannesburg", "office"): 18,
-        ("Mauritius", "Port Louis", "office"): 20,
-        ("Ghana", "Accra", "office"): 25,
-    }
-    key = (country, city, property_type)
-    return averages.get(key, 20)
+# ------------------------------------------------------------
+# 1. Caching utility (simple in‑memory TTL cache)
+# ------------------------------------------------------------
+_cache = {}
+_cache_ttl = 3600  # 1 hour
 
-def get_material_prices(country, material="cement"):
-    """
-    Simulate fetching current material prices from multiple suppliers.
-    In production, scrape local hardware store websites or use APIs.
-    """
-    suppliers = {
-        "Kenya": {"cement": [{"name": "Bamburi", "price": 8.5}, {"name": "East African", "price": 8.2}, {"name": "Mombasa Cement", "price": 8.7}],
-                  "steel": [{"name": "Devki", "price": 1.2}, {"name": "Tononoka", "price": 1.25}]},
-        "Nigeria": {"cement": [{"name": "Dangote", "price": 6.0}, {"name": "Lafarge", "price": 6.2}]},
-        "South Africa": {"cement": [{"name": "PPC", "price": 7.5}, {"name": "AfriSam", "price": 7.3}]},
-        "Mauritius": {"cement": [{"name": "Cimmento", "price": 9.0}]},
-    }
-    country_data = suppliers.get(country, {})
-    return country_data.get(material, [{"name": "Unknown", "price": 0}])
+def cached_call(key, func, *args, ttl=_cache_ttl, **kwargs):
+    """Execute func with caching. Returns cached result if fresh."""
+    cache_key = f"{key}_{hashlib.md5(str(args).encode() + str(kwargs).encode()).hexdigest()}"
+    if cache_key in _cache:
+        result, timestamp = _cache[cache_key]
+        if time.time() - timestamp < ttl:
+            return result
+    result = func(*args, **kwargs)
+    _cache[cache_key] = (result, time.time())
+    return result
 
-def rate_contract_deal(offered_rent, property_size_sqm, country, city, property_type="office"):
-    """
-    Compare offered rent with market average and return a rating.
-    """
-    avg_rent_per_sqm = get_average_rent(country, city, property_type)
-    expected_total = avg_rent_per_sqm * property_size_sqm
-    if offered_rent <= expected_total * 0.9:
-        return "Excellent", f"Offered rent is {((expected_total - offered_rent)/expected_total)*100:.1f}% below market average."
-    elif offered_rent <= expected_total:
-        return "Good", f"Offered rent is at or slightly below market average."
-    elif offered_rent <= expected_total * 1.1:
-        return "Fair", f"Offered rent is within 10% of market average."
-    else:
-        return "Poor", f"Offered rent is {((offered_rent - expected_total)/expected_total)*100:.1f}% above market average. Consider negotiating."
-
-# ==================== EXISTING LIVE DATA FUNCTIONS ====================
+# ------------------------------------------------------------
+# 2. Live data fetching (with caching)
+# ------------------------------------------------------------
 def get_live_forex(from_curr="USD", to_curr="KES"):
     try:
         url = f"https://api.exchangerate-api.com/v4/latest/{from_curr}"
@@ -120,7 +102,50 @@ def search_web(query):
     except Exception as e:
         return [{"title": "Search failed", "snippet": str(e), "link": ""}]
 
-# ==================== TOOL DEFINITIONS FOR OPENAI ====================
+# ------------------------------------------------------------
+# 3. Market intelligence functions
+# ------------------------------------------------------------
+def get_average_rent(country, city, property_type="office"):
+    """Simulated rent data. Replace with real API in production."""
+    averages = {
+        ("Kenya", "Nairobi", "office"): 22,
+        ("Kenya", "Nairobi", "retail"): 35,
+        ("Kenya", "Mombasa", "office"): 15,
+        ("Nigeria", "Lagos", "office"): 28,
+        ("South Africa", "Johannesburg", "office"): 18,
+        ("Mauritius", "Port Louis", "office"): 20,
+        ("Ghana", "Accra", "office"): 25,
+    }
+    key = (country, city, property_type)
+    return averages.get(key, 20)
+
+def get_material_prices(country, material="cement"):
+    """Simulated supplier prices."""
+    suppliers = {
+        "Kenya": {"cement": [{"name": "Bamburi", "price": 8.5}, {"name": "East African", "price": 8.2}, {"name": "Mombasa Cement", "price": 8.7}],
+                  "steel": [{"name": "Devki", "price": 1.2}, {"name": "Tononoka", "price": 1.25}]},
+        "Nigeria": {"cement": [{"name": "Dangote", "price": 6.0}, {"name": "Lafarge", "price": 6.2}]},
+        "South Africa": {"cement": [{"name": "PPC", "price": 7.5}, {"name": "AfriSam", "price": 7.3}]},
+        "Mauritius": {"cement": [{"name": "Cimmento", "price": 9.0}]},
+    }
+    country_data = suppliers.get(country, {})
+    return country_data.get(material, [{"name": "Unknown", "price": 0}])
+
+def rate_contract_deal(offered_rent, property_size_sqm, country, city, property_type="office"):
+    avg_rent_per_sqm = get_average_rent(country, city, property_type)
+    expected_total = avg_rent_per_sqm * property_size_sqm
+    if offered_rent <= expected_total * 0.9:
+        return "Excellent", f"Offered rent is {((expected_total - offered_rent)/expected_total)*100:.1f}% below market average."
+    elif offered_rent <= expected_total:
+        return "Good", f"Offered rent is at or slightly below market average."
+    elif offered_rent <= expected_total * 1.1:
+        return "Fair", f"Offered rent is within 10% of market average."
+    else:
+        return "Poor", f"Offered rent is {((offered_rent - expected_total)/expected_total)*100:.1f}% above market average. Consider negotiating."
+
+# ------------------------------------------------------------
+# 4. Tool definitions for OpenAI function calling
+# ------------------------------------------------------------
 tools = [
     {"type": "function", "function": {"name": "get_live_forex", "description": "Get live exchange rate", "parameters": {"type": "object", "properties": {"from_curr": {"type": "string"}, "to_curr": {"type": "string"}}, "required": []}}},
     {"type": "function", "function": {"name": "get_stock_price", "description": "Get stock price", "parameters": {"type": "object", "properties": {"symbol": {"type": "string"}}, "required": ["symbol"]}}},
@@ -143,15 +168,23 @@ tool_map = {
     "rate_contract_deal": rate_contract_deal,
 }
 
-# ==================== OPENAI CLIENT ====================
+# ------------------------------------------------------------
+# 5. LLM Clients (OpenAI + Groq fallback)
+# ------------------------------------------------------------
 openai_api_key = st.secrets.get("OPENAI_API_KEY", "")
-if not openai_api_key:
-    st.warning("⚠️ OpenAI API key missing. Brain disabled.")
-    client = None
-else:
-    client = OpenAI(api_key=openai_api_key)
+groq_api_key = st.secrets.get("GROQ_API_KEY", "")
 
-# ==================== SUGGESTION STORAGE ====================
+if not openai_api_key and not groq_api_key:
+    st.warning("⚠️ No LLM API keys found. Brain will be disabled.")
+    client = None
+    groq_client = None
+else:
+    client = OpenAI(api_key=openai_api_key) if openai_api_key else None
+    groq_client = Groq(api_key=groq_api_key) if groq_api_key else None
+
+# ------------------------------------------------------------
+# 6. Suggestion storage
+# ------------------------------------------------------------
 def store_suggestion(suggestion_text):
     conn = sqlite3.connect("arai_africa.db")
     c = conn.cursor()
@@ -163,7 +196,9 @@ def store_suggestion(suggestion_text):
     conn.commit()
     conn.close()
 
-# ==================== ACTION EXECUTION ====================
+# ------------------------------------------------------------
+# 7. Action execution (calls internal ARAI functions)
+# ------------------------------------------------------------
 def _safe_import():
     try:
         from app import add_receipt, aml_monitoring, load_transactions, add_notification
@@ -199,101 +234,157 @@ def execute_action(action_name, params=None):
     else:
         return f"Action '{action_name}' not recognized."
 
-# ==================== CORE REASONING ====================
+# ------------------------------------------------------------
+# 8. Core reasoning with fallback & caching
+# ------------------------------------------------------------
+def llm_generate(messages):
+    """Try OpenAI first, then Groq. Returns response text."""
+    # Try OpenAI
+    if client:
+        try:
+            response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=messages,
+                temperature=0,
+                max_tokens=500
+            )
+            return response.choices[0].message.content
+        except Exception as e:
+            st.warning(f"OpenAI error: {e}. Falling back to Groq.")
+    # Fallback to Groq
+    if groq_client:
+        try:
+            response = groq_client.chat.completions.create(
+                model="llama3-70b-8192",
+                messages=messages,
+                temperature=0,
+                max_tokens=500
+            )
+            return response.choices[0].message.content
+        except Exception as e:
+            return f"⚠️ Brain error: {str(e)}"
+    return "⚠️ Brain unavailable. Please set an API key."
+
 def brain_query_with_actions(user_input, user_id="anonymous"):
-    if client is None:
-        return "⚠️ Brain disabled: OpenAI API key missing."
+    # Cached for identical inputs (short TTL)
+    cache_key = f"query_{hashlib.md5(user_input.encode()).hexdigest()}"
+    if cache_key in _cache:
+        result, timestamp = _cache[cache_key]
+        if time.time() - timestamp < 300:  # 5 minutes for identical questions
+            return result
+
     messages = [
-        {"role": "system", "content": "You are ARAI Brain, an assistant inside a financial platform. You can answer questions, perform actions, or suggest missing features. Use the provided tools to fetch market data (rent averages, material prices) and rate deals. Respond helpfully."},
+        {"role": "system", "content": """You are ARAI Brain, a financial assistant for African businesses. 
+You can answer questions, perform actions, or suggest missing features. 
+If asked for something not available, respond with: "UNAVAILABLE: explanation"."""},
         {"role": "user", "content": user_input}
     ]
+
     try:
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=messages,
-            tools=tools,
-            tool_choice="auto",
-            temperature=0
-        )
-        message = response.choices[0].message
-        if message.tool_calls:
-            for tool_call in message.tool_calls:
-                tool_name = tool_call.function.name
-                args = json.loads(tool_call.function.arguments)
-                if tool_name in tool_map:
-                    result = tool_map[tool_name](**args)
-                    messages.append(message)
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tool_call.id,
-                        "content": str(result)
-                    })
-            final_response = client.chat.completions.create(
+        # First, try to use OpenAI function calling (only if OpenAI client exists)
+        if client:
+            response = client.chat.completions.create(
                 model="gpt-3.5-turbo",
-                messages=messages
+                messages=messages,
+                tools=tools,
+                tool_choice="auto",
+                temperature=0
             )
-            return final_response.choices[0].message.content
-        content = message.content or ""
-        if "UNAVAILABLE:" in content:
-            suggestion = content.replace("UNAVAILABLE:", "").strip()
+            message = response.choices[0].message
+            if message.tool_calls:
+                for tool_call in message.tool_calls:
+                    tool_name = tool_call.function.name
+                    args = json.loads(tool_call.function.arguments)
+                    if tool_name in tool_map:
+                        result = tool_map[tool_name](**args)
+                        messages.append(message)
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tool_call.id,
+                            "content": str(result)
+                        })
+                final_response = client.chat.completions.create(
+                    model="gpt-3.5-turbo",
+                    messages=messages
+                )
+                answer = final_response.choices[0].message.content
+                _cache[cache_key] = (answer, time.time())
+                return answer
+
+        # If no tool calls or no OpenAI, fallback to plain LLM (OpenAI or Groq)
+        answer = llm_generate(messages)
+        if "UNAVAILABLE:" in answer:
+            suggestion = answer.replace("UNAVAILABLE:", "").strip()
             store_suggestion(suggestion)
-            return f"❌ Feature not available. Suggestion noted."
-        lower = user_input.lower()
-        if "add receipt" in lower:
-            ext = client.chat.completions.create(
-                model="gpt-3.5-turbo",
-                messages=[{"role": "user", "content": f"Extract merchant, amount, tax, date, currency from: {user_input}. Return JSON."}],
-                response_format={"type": "json_object"}
-            )
-            try:
-                params = json.loads(ext.choices[0].message.content)
-                return f"✅ {execute_action('add_receipt', params)}"
-            except:
-                return "⚠️ Could not parse receipt details."
-        elif "run aml" in lower:
-            return f"✅ {execute_action('run_aml')}"
-        elif "run audit" in lower:
-            return f"✅ {execute_action('run_audit')}"
-        return content
+            answer = f"❌ That feature is not yet available. Your suggestion has been noted. Thank you!"
+        _cache[cache_key] = (answer, time.time())
+        return answer
+
     except Exception as e:
         return f"⚠️ Brain error: {str(e)}"
 
-# ==================== PROACTIVE INSIGHTS ====================
+# ------------------------------------------------------------
+# 9. Proactive insights
+# ------------------------------------------------------------
 def proactive_insights():
     _, aml_monitoring, load_transactions, add_notification = _safe_import()
-    if add_notification is None: return
+    if add_notification is None:
+        return
     try:
         txs = load_transactions()
         alerts = aml_monitoring(txs)
         if alerts:
             add_notification("🧠 Brain Alert", f"Detected {len(alerts)} potential AML issues.", "warning")
-    except: pass
+        # Check for upcoming landlord payments
+        conn = sqlite3.connect("arai_africa.db")
+        c = conn.cursor()
+        try:
+            c.execute("SELECT name, next_due_date FROM landlords WHERE org_id=? AND next_due_date BETWEEN date('now') AND date('now','+3 days')",
+                      (st.session_state.get("user", {}).get("org_id", ""),))
+            due = c.fetchall()
+            for name, date in due:
+                add_notification("🧠 Rent Reminder", f"Rent for {name} due on {date}.", "info")
+        except:
+            pass
+        conn.close()
+    except:
+        pass
 
-# ==================== STREAMLIT UI WIDGET ====================
+# ------------------------------------------------------------
+# 10. Streamlit UI Widget
+# ------------------------------------------------------------
 def render_brain_widget():
-    if client is None:
-        st.error("🧠 Brain disabled: OpenAI API key missing. Please add OPENAI_API_KEY to secrets.toml.")
+    if not openai_api_key and not groq_api_key:
+        st.error("🧠 Brain disabled: No OpenAI or Groq API key. Please add OPENAI_API_KEY or GROQ_API_KEY to secrets.toml.")
         return
+
     st.markdown("### 🧠 ARAI Brain")
     st.caption("Ask me about finance, market trends, contract fairness, or building material prices.")
+
     if "brain_messages" not in st.session_state:
         st.session_state.brain_messages = []
         st.session_state.brain_proactive_shown = False
+
     if not st.session_state.brain_proactive_shown:
         proactive_insights()
         st.session_state.brain_proactive_shown = True
+
     for msg in st.session_state.brain_messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
+
     if prompt := st.chat_input("Type your question or command..."):
         st.session_state.brain_messages.append({"role": "user", "content": prompt})
         with st.chat_message("user"):
             st.markdown(prompt)
+
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 answer = brain_query_with_actions(prompt)
             st.markdown(answer)
+
         st.session_state.brain_messages.append({"role": "assistant", "content": answer})
+
     if st.button("Clear conversation"):
         st.session_state.brain_messages = []
         st.rerun()
