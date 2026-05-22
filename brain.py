@@ -3,7 +3,7 @@ brain.py – ARAI Africa's intelligent co‑pilot
 Includes:
 - Live market data (forex, stocks, crypto, news, web search)
 - Market intelligence (rent, material prices, deal rating)
-- OpenAI + Groq fallback (Llama 3)
+- OpenAI + Groq fallback (optional – if groq installed)
 - Caching for repeated queries
 - Feature suggestion storage
 - Action execution (add receipt, run AML, etc.)
@@ -21,12 +21,21 @@ import hashlib
 import time
 from datetime import datetime, timedelta
 from openai import OpenAI
-from groq import Groq
 import warnings
 warnings.filterwarnings("ignore")
 
 # ------------------------------------------------------------
-# 1. Caching utility (simple in‑memory TTL cache)
+# 1. Optional Groq import (fallback if available)
+# ------------------------------------------------------------
+try:
+    from groq import Groq
+    GROQ_AVAILABLE = True
+except ImportError:
+    GROQ_AVAILABLE = False
+    Groq = None
+
+# ------------------------------------------------------------
+# 2. Caching utility (simple in‑memory TTL cache)
 # ------------------------------------------------------------
 _cache = {}
 _cache_ttl = 3600  # 1 hour
@@ -43,7 +52,7 @@ def cached_call(key, func, *args, ttl=_cache_ttl, **kwargs):
     return result
 
 # ------------------------------------------------------------
-# 2. Live data fetching (with caching)
+# 3. Live data fetching (with caching)
 # ------------------------------------------------------------
 def get_live_forex(from_curr="USD", to_curr="KES"):
     try:
@@ -103,10 +112,9 @@ def search_web(query):
         return [{"title": "Search failed", "snippet": str(e), "link": ""}]
 
 # ------------------------------------------------------------
-# 3. Market intelligence functions
+# 4. Market intelligence functions
 # ------------------------------------------------------------
 def get_average_rent(country, city, property_type="office"):
-    """Simulated rent data. Replace with real API in production."""
     averages = {
         ("Kenya", "Nairobi", "office"): 22,
         ("Kenya", "Nairobi", "retail"): 35,
@@ -120,7 +128,6 @@ def get_average_rent(country, city, property_type="office"):
     return averages.get(key, 20)
 
 def get_material_prices(country, material="cement"):
-    """Simulated supplier prices."""
     suppliers = {
         "Kenya": {"cement": [{"name": "Bamburi", "price": 8.5}, {"name": "East African", "price": 8.2}, {"name": "Mombasa Cement", "price": 8.7}],
                   "steel": [{"name": "Devki", "price": 1.2}, {"name": "Tononoka", "price": 1.25}]},
@@ -144,7 +151,7 @@ def rate_contract_deal(offered_rent, property_size_sqm, country, city, property_
         return "Poor", f"Offered rent is {((offered_rent - expected_total)/expected_total)*100:.1f}% above market average. Consider negotiating."
 
 # ------------------------------------------------------------
-# 4. Tool definitions for OpenAI function calling
+# 5. Tool definitions for OpenAI function calling
 # ------------------------------------------------------------
 tools = [
     {"type": "function", "function": {"name": "get_live_forex", "description": "Get live exchange rate", "parameters": {"type": "object", "properties": {"from_curr": {"type": "string"}, "to_curr": {"type": "string"}}, "required": []}}},
@@ -169,7 +176,7 @@ tool_map = {
 }
 
 # ------------------------------------------------------------
-# 5. LLM Clients (OpenAI + Groq fallback)
+# 6. LLM Clients (OpenAI + optional Groq fallback)
 # ------------------------------------------------------------
 openai_api_key = st.secrets.get("OPENAI_API_KEY", "")
 groq_api_key = st.secrets.get("GROQ_API_KEY", "")
@@ -180,10 +187,10 @@ if not openai_api_key and not groq_api_key:
     groq_client = None
 else:
     client = OpenAI(api_key=openai_api_key) if openai_api_key else None
-    groq_client = Groq(api_key=groq_api_key) if groq_api_key else None
+    groq_client = Groq(api_key=groq_api_key) if (GROQ_AVAILABLE and groq_api_key) else None
 
 # ------------------------------------------------------------
-# 6. Suggestion storage
+# 7. Suggestion storage
 # ------------------------------------------------------------
 def store_suggestion(suggestion_text):
     conn = sqlite3.connect("arai_africa.db")
@@ -197,7 +204,7 @@ def store_suggestion(suggestion_text):
     conn.close()
 
 # ------------------------------------------------------------
-# 7. Action execution (calls internal ARAI functions)
+# 8. Action execution (calls internal ARAI functions)
 # ------------------------------------------------------------
 def _safe_import():
     try:
@@ -235,10 +242,10 @@ def execute_action(action_name, params=None):
         return f"Action '{action_name}' not recognized."
 
 # ------------------------------------------------------------
-# 8. Core reasoning with fallback & caching
+# 9. Core reasoning with fallback & caching
 # ------------------------------------------------------------
 def llm_generate(messages):
-    """Try OpenAI first, then Groq. Returns response text."""
+    """Try OpenAI first, then Groq if available. Returns response text."""
     # Try OpenAI
     if client:
         try:
@@ -250,9 +257,9 @@ def llm_generate(messages):
             )
             return response.choices[0].message.content
         except Exception as e:
-            st.warning(f"OpenAI error: {e}. Falling back to Groq.")
+            st.warning(f"OpenAI error: {e}. Falling back to Groq if available.")
     # Fallback to Groq
-    if groq_client:
+    if groq_client and GROQ_AVAILABLE:
         try:
             response = groq_client.chat.completions.create(
                 model="llama3-70b-8192",
@@ -324,7 +331,7 @@ If asked for something not available, respond with: "UNAVAILABLE: explanation"."
         return f"⚠️ Brain error: {str(e)}"
 
 # ------------------------------------------------------------
-# 9. Proactive insights
+# 10. Proactive insights
 # ------------------------------------------------------------
 def proactive_insights():
     _, aml_monitoring, load_transactions, add_notification = _safe_import()
@@ -351,7 +358,7 @@ def proactive_insights():
         pass
 
 # ------------------------------------------------------------
-# 10. Streamlit UI Widget
+# 11. Streamlit UI Widget
 # ------------------------------------------------------------
 def render_brain_widget():
     if not openai_api_key and not groq_api_key:
