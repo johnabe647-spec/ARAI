@@ -17,3 +17,4 @@ prophet
 statsmodels
 python-magic
 groq
+neo4j
