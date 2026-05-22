@@ -6,7 +6,7 @@ Includes:
 - OpenAI + Groq fallback (optional – if groq installed)
 - Caching for repeated queries
 - Feature suggestion storage
-- Action execution (add receipt, run AML, etc.)
+- Action execution (with confirmation, no auto‑execute)
 - Proactive insights
 - Streamlit chat widget
 """
@@ -204,7 +204,7 @@ def store_suggestion(suggestion_text):
     conn.close()
 
 # ------------------------------------------------------------
-# 8. Action execution (calls internal ARAI functions)
+# 8. Action execution (NOW REQUIRES CONFIRMATION – no auto‑execute)
 # ------------------------------------------------------------
 def _safe_import():
     try:
@@ -218,6 +218,7 @@ def _safe_import():
             return None, None, None, None
 
 def execute_action(action_name, params=None):
+    """Only called after user confirms. This actually performs the action."""
     add_receipt, aml_monitoring, load_transactions, _ = _safe_import()
     if add_receipt is None:
         return "Action not available."
@@ -229,9 +230,9 @@ def execute_action(action_name, params=None):
         currency = params.get("currency", "USD")
         try:
             receipt_id = add_receipt(merchant, amount, tax, date, "brain_entry", currency=currency)
-            return f"Receipt added for {merchant} of {amount} {currency}. ID: {receipt_id}"
+            return f"✅ Receipt added for {merchant} of {amount} {currency}. ID: {receipt_id}"
         except Exception as e:
-            return f"Failed: {str(e)}"
+            return f"❌ Failed: {str(e)}"
     elif action_name == "run_aml":
         txs = load_transactions()
         alerts = aml_monitoring(txs)
@@ -242,37 +243,34 @@ def execute_action(action_name, params=None):
         return f"Action '{action_name}' not recognized."
 
 # ------------------------------------------------------------
-# 9. Core reasoning with fallback & caching
+# 9. Brain interaction logging
 # ------------------------------------------------------------
-def llm_generate(messages):
-    """Try OpenAI first, then Groq if available. Returns response text."""
-    # Try OpenAI
-    if client:
-        try:
-            response = client.chat.completions.create(
-                model="gpt-3.5-turbo",
-                messages=messages,
-                temperature=0,
-                max_tokens=500
-            )
-            return response.choices[0].message.content
-        except Exception as e:
-            st.warning(f"OpenAI error: {e}. Falling back to Groq if available.")
-    # Fallback to Groq
-    if groq_client and GROQ_AVAILABLE:
-        try:
-            response = groq_client.chat.completions.create(
-                model="llama3-70b-8192",
-                messages=messages,
-                temperature=0,
-                max_tokens=500
-            )
-            return response.choices[0].message.content
-        except Exception as e:
-            return f"⚠️ Brain error: {str(e)}"
-    return "⚠️ Brain unavailable. Please set an API key."
+def _ensure_brain_logs_table():
+    with sqlite3.connect("arai_africa.db") as conn:
+        conn.execute('''CREATE TABLE IF NOT EXISTS brain_logs (
+            id TEXT PRIMARY KEY,
+            user_email TEXT,
+            prompt TEXT,
+            response TEXT,
+            timestamp TEXT,
+            action_requested TEXT,
+            action_executed INTEGER DEFAULT 0
+        )''')
+        conn.commit()
 
-# Rate limiting: simple in‑memory counter per user (per session)
+def log_brain_interaction(user_email, prompt, response, action_requested=None, action_executed=False):
+    _ensure_brain_logs_table()
+    with sqlite3.connect("arai_africa.db") as conn:
+        conn.execute('''INSERT INTO brain_logs 
+            (id, user_email, prompt, response, timestamp, action_requested, action_executed)
+            VALUES (?,?,?,?,?,?,?)''',
+            (str(uuid.uuid4()), user_email, prompt[:2000], response[:5000], datetime.now().isoformat(),
+             action_requested[:500] if action_requested else None, 1 if action_executed else 0))
+        conn.commit()
+
+# ------------------------------------------------------------
+# 10. Rate limiting (simple in‑memory per user)
+# ------------------------------------------------------------
 _rate_limit_store = {}
 def _check_rate_limit(user_id, max_requests_per_minute=10):
     now = time.time()
@@ -287,30 +285,66 @@ def _check_rate_limit(user_id, max_requests_per_minute=10):
     _rate_limit_store[key].append(now)
     return True
 
+# ------------------------------------------------------------
+# 11. Core reasoning with fallback & caching (NO AUTO‑EXECUTION)
+# ------------------------------------------------------------
+def llm_generate(messages):
+    """Try OpenAI first, then Groq if available. Returns response text."""
+    if client:
+        try:
+            response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=messages,
+                temperature=0,
+                max_tokens=500
+            )
+            return response.choices[0].message.content
+        except Exception as e:
+            st.warning(f"OpenAI error: {e}. Falling back to Groq if available.")
+    if groq_client and GROQ_AVAILABLE:
+        try:
+            response = groq_client.chat.completions.create(
+                model="llama3-70b-8192",
+                messages=messages,
+                temperature=0,
+                max_tokens=500
+            )
+            return response.choices[0].message.content
+        except Exception as e:
+            return f"⚠️ Brain error: {str(e)}"
+    return "⚠️ Brain unavailable. Please set an API key."
+
 def brain_query_with_actions(user_input, user_id="anonymous"):
     # Rate limit check
     if not _check_rate_limit(user_id, max_requests_per_minute=10):
-        return "⚠️ You have reached the rate limit (10 requests per minute). Please wait a moment and try again."
+        return "⚠️ You have reached the rate limit (10 requests per minute). Please wait a moment and try again.", None
 
     # Cached for identical inputs (short TTL)
     cache_key = f"query_{hashlib.md5(user_input.encode()).hexdigest()}"
     if cache_key in _cache:
         result, timestamp = _cache[cache_key]
         if time.time() - timestamp < 300:  # 5 minutes for identical questions
-            return result
+            # Also return no pending action for cached result
+            return result, None
 
     messages = [
         {"role": "system", "content": """You are ARAI Brain, a financial assistant for African businesses. 
 You can answer questions, perform actions, or suggest missing features. 
 If asked for something not available, respond with: "UNAVAILABLE: explanation".
-IMPORTANT DISCLAIMER: Your responses are for informational purposes only. 
-Do not provide specific financial, legal, or investment advice. 
-Always advise users to consult qualified professionals before making financial decisions."""},
+If the user asks you to perform an action (e.g., add a receipt, run AML), respond with exactly the following JSON format on a new line at the end of your response:
+{"action": "action_name", "params": {"param1": "value1", ...}}
+
+Available actions:
+- add_receipt: params { "merchant": "string", "amount": number, "tax": number, "date": "YYYY-MM-DD", "currency": "USD|KES|NGN|...", "category": "string" }
+- run_aml: params {} (no params)
+
+If no action is needed, do not output JSON. IMPORTANT: Never execute an action automatically – just propose it.
+IMPORTANT DISCLAIMER: Your responses are for informational purposes only. Always advise users to consult qualified professionals."""},
         {"role": "user", "content": user_input}
     ]
 
     try:
-        # First, try to use OpenAI function calling (only if OpenAI client exists)
+        # First, try to use OpenAI function calling (if client exists)
         if client:
             response = client.chat.completions.create(
                 model="gpt-3.5-turbo",
@@ -337,27 +371,47 @@ Always advise users to consult qualified professionals before making financial d
                     messages=messages
                 )
                 answer = final_response.choices[0].message.content
-                # Prepend disclaimer
+                # No action from tool calls – pure info
                 answer = "⚠️ **Disclaimer:** This information is generated by AI and may be inaccurate or incomplete. Do not rely on it as professional financial or legal advice.\n\n" + answer
                 _cache[cache_key] = (answer, time.time())
-                return answer
+                log_brain_interaction(user_id, user_input, answer, action_requested=None, action_executed=False)
+                return answer, None
 
-        # If no tool calls or no OpenAI, fallback to plain LLM (OpenAI or Groq)
+        # If no tool calls, fallback to plain LLM (OpenAI or Groq)
         answer = llm_generate(messages)
         if "UNAVAILABLE:" in answer:
             suggestion = answer.replace("UNAVAILABLE:", "").strip()
             store_suggestion(suggestion)
             answer = f"❌ That feature is not yet available. Your suggestion has been noted. Thank you!"
-        # Prepend disclaimer to every answer
+            pending_action = None
+        else:
+            # Check if the LLM proposed an action (via JSON at the end)
+            pending_action = None
+            if "{\"action\":" in answer:
+                try:
+                    # Extract JSON block
+                    import re
+                    json_match = re.search(r'\{[^{}]*"action"[^{}]*\}', answer)
+                    if json_match:
+                        action_data = json.loads(json_match.group())
+                        pending_action = action_data
+                        # Remove the JSON from the displayed answer
+                        answer = re.sub(r'\n*\{[^{}]*"action"[^{}]*\}\n*', '', answer).strip()
+                except:
+                    pass
+        # Prepend disclaimer
         answer = "⚠️ **Disclaimer:** This information is generated by AI and may be inaccurate or incomplete. Do not rely on it as professional financial or legal advice.\n\n" + answer
         _cache[cache_key] = (answer, time.time())
-        return answer
+        log_brain_interaction(user_id, user_input, answer, action_requested=json.dumps(pending_action) if pending_action else None, action_executed=False)
+        return answer, pending_action
 
     except Exception as e:
-        return f"⚠️ Brain error: {str(e)}"
+        error_msg = f"⚠️ Brain error: {str(e)}"
+        log_brain_interaction(user_id, user_input, error_msg, action_requested=None, action_executed=False)
+        return error_msg, None
 
 # ------------------------------------------------------------
-# 10. Proactive insights (unchanged)
+# 12. Proactive insights (unchanged)
 # ------------------------------------------------------------
 def proactive_insights():
     _, aml_monitoring, load_transactions, add_notification = _safe_import()
@@ -384,29 +438,71 @@ def proactive_insights():
         pass
 
 # ------------------------------------------------------------
-# 11. Streamlit UI Widget
+# 13. Streamlit UI Widget (with disclaimer acknowledgment and confirmation buttons)
 # ------------------------------------------------------------
 def render_brain_widget():
     if not openai_api_key and not groq_api_key:
         st.error("🧠 Brain disabled: No OpenAI or Groq API key. Please add OPENAI_API_KEY or GROQ_API_KEY to secrets.toml.")
         return
 
+    # Check if user has acknowledged the disclaimer for this session
+    if not st.session_state.get("brain_disclaimer_acknowledged", False):
+        with st.form("brain_disclaimer_form"):
+            st.markdown("### ⚠️ Important Disclaimer")
+            st.info("The ARAI Brain provides AI‑generated information for reference only. It is not financial, legal, or professional advice. Always verify critical information with official sources and consult a qualified professional before making decisions.")
+            acknowledged = st.checkbox("I have read and understood this disclaimer and will not rely solely on AI‑generated output for important financial actions.")
+            if st.form_submit_button("Continue to Brain"):
+                if acknowledged:
+                    st.session_state.brain_disclaimer_acknowledged = True
+                    st.rerun()
+                else:
+                    st.error("You must acknowledge the disclaimer to use the Brain.")
+        return
+
     st.markdown("### 🧠 ARAI Brain")
     st.caption("Ask me about finance, market trends, contract fairness, or building material prices.")
-    st.info("⚠️ **Important:** The Brain provides AI‑generated information for reference only. Always verify critical financial data with official sources and consult a qualified professional before making decisions.")
+    st.caption("I can propose actions (e.g., add receipt, run AML). You will be asked to confirm before anything is executed.")
 
     if "brain_messages" not in st.session_state:
         st.session_state.brain_messages = []
         st.session_state.brain_proactive_shown = False
+        st.session_state.brain_pending_action = None
 
     if not st.session_state.brain_proactive_shown:
         proactive_insights()
         st.session_state.brain_proactive_shown = True
 
+    # Display chat history
     for msg in st.session_state.brain_messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
+    # If there is a pending action from a previous Brain response, show confirmation button
+    if st.session_state.get("brain_pending_action"):
+        action = st.session_state.brain_pending_action
+        action_name = action.get("action")
+        params = action.get("params", {})
+        with st.chat_message("assistant"):
+            st.warning(f"I propose to **{action_name}** with the following details: {json.dumps(params, indent=2)}")
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button("✅ Confirm and Execute", key="confirm_action"):
+                    # Execute the action
+                    result = execute_action(action_name, params)
+                    st.session_state.brain_pending_action = None
+                    # Log execution
+                    log_brain_interaction(st.session_state.user.get("email", "anonymous"), 
+                                          f"CONFIRMED: {action_name}", result, 
+                                          action_requested=json.dumps(action), action_executed=True)
+                    st.success(result)
+                    st.rerun()
+            with col2:
+                if st.button("❌ Cancel", key="cancel_action"):
+                    st.session_state.brain_pending_action = None
+                    st.rerun()
+        return
+
+    # Chat input
     if prompt := st.chat_input("Type your question or command..."):
         st.session_state.brain_messages.append({"role": "user", "content": prompt})
         with st.chat_message("user"):
@@ -415,11 +511,18 @@ def render_brain_widget():
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 user_id = st.session_state.get("user", {}).get("email", "anonymous")
-                answer = brain_query_with_actions(prompt, user_id=user_id)
-            st.markdown(answer)
-
-        st.session_state.brain_messages.append({"role": "assistant", "content": answer})
+                answer, pending_action = brain_query_with_actions(prompt, user_id=user_id)
+            if pending_action:
+                st.markdown(answer)
+                st.session_state.brain_pending_action = pending_action
+                # Also store the answer in messages for history
+                st.session_state.brain_messages.append({"role": "assistant", "content": answer})
+            else:
+                st.markdown(answer)
+                st.session_state.brain_messages.append({"role": "assistant", "content": answer})
+            # No auto‑execution – if there is a pending action, the next rerun will show the confirmation buttons
 
     if st.button("Clear conversation"):
         st.session_state.brain_messages = []
+        st.session_state.brain_pending_action = None
         st.rerun()
