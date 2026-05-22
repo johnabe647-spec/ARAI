@@ -1,14 +1,17 @@
 """
-brain.py – ARAI Africa's intelligent co‑pilot
+brain.py – ARAI Africa's intelligent co‑pilot (Super ARAI Edition)
 Includes:
 - Live market data (forex, stocks, crypto, news, web search)
 - Market intelligence (rent, material prices, deal rating)
-- OpenAI + Groq fallback (optional – if groq installed)
+- OpenAI + Groq + Ollama (local) fallback
 - Caching for repeated queries
 - Feature suggestion storage
 - Action execution (with confirmation, no auto‑execute)
 - Proactive insights
 - Streamlit chat widget
+- Mandatory disclaimer acknowledgment
+- Rate limiting
+- Brain interaction logging
 """
 
 import streamlit as st
@@ -35,7 +38,19 @@ except ImportError:
     Groq = None
 
 # ------------------------------------------------------------
-# 2. Caching utility (simple in‑memory TTL cache)
+# 2. Ollama (local LLM) availability check
+# ------------------------------------------------------------
+OLLAMA_AVAILABLE = False
+try:
+    # Check if Ollama server is reachable
+    response = requests.get("http://localhost:11434/api/tags", timeout=2)
+    if response.status_code == 200:
+        OLLAMA_AVAILABLE = True
+except:
+    pass
+
+# ------------------------------------------------------------
+# 3. Caching utility (simple in‑memory TTL cache)
 # ------------------------------------------------------------
 _cache = {}
 _cache_ttl = 3600  # 1 hour
@@ -52,7 +67,7 @@ def cached_call(key, func, *args, ttl=_cache_ttl, **kwargs):
     return result
 
 # ------------------------------------------------------------
-# 3. Live data fetching (with caching)
+# 4. Live data fetching (with caching)
 # ------------------------------------------------------------
 def get_live_forex(from_curr="USD", to_curr="KES"):
     try:
@@ -112,7 +127,7 @@ def search_web(query):
         return [{"title": "Search failed", "snippet": str(e), "link": ""}]
 
 # ------------------------------------------------------------
-# 4. Market intelligence functions
+# 5. Market intelligence functions
 # ------------------------------------------------------------
 def get_average_rent(country, city, property_type="office"):
     averages = {
@@ -151,7 +166,7 @@ def rate_contract_deal(offered_rent, property_size_sqm, country, city, property_
         return "Poor", f"Offered rent is {((offered_rent - expected_total)/expected_total)*100:.1f}% above market average. Consider negotiating."
 
 # ------------------------------------------------------------
-# 5. Tool definitions for OpenAI function calling
+# 6. Tool definitions for OpenAI function calling
 # ------------------------------------------------------------
 tools = [
     {"type": "function", "function": {"name": "get_live_forex", "description": "Get live exchange rate", "parameters": {"type": "object", "properties": {"from_curr": {"type": "string"}, "to_curr": {"type": "string"}}, "required": []}}},
@@ -176,13 +191,13 @@ tool_map = {
 }
 
 # ------------------------------------------------------------
-# 6. LLM Clients (OpenAI + optional Groq fallback)
+# 7. LLM Clients (OpenAI + Groq + Ollama)
 # ------------------------------------------------------------
 openai_api_key = st.secrets.get("OPENAI_API_KEY", "")
 groq_api_key = st.secrets.get("GROQ_API_KEY", "")
 
-if not openai_api_key and not groq_api_key:
-    st.warning("⚠️ No LLM API keys found. Brain will be disabled.")
+if not openai_api_key and not groq_api_key and not OLLAMA_AVAILABLE:
+    st.warning("⚠️ No LLM API keys and no local Ollama found. Brain will be disabled.")
     client = None
     groq_client = None
 else:
@@ -190,7 +205,7 @@ else:
     groq_client = Groq(api_key=groq_api_key) if (GROQ_AVAILABLE and groq_api_key) else None
 
 # ------------------------------------------------------------
-# 7. Suggestion storage
+# 8. Suggestion storage
 # ------------------------------------------------------------
 def store_suggestion(suggestion_text):
     conn = sqlite3.connect("arai_africa.db")
@@ -204,7 +219,7 @@ def store_suggestion(suggestion_text):
     conn.close()
 
 # ------------------------------------------------------------
-# 8. Action execution (NOW REQUIRES CONFIRMATION – no auto‑execute)
+# 9. Action execution (NOW REQUIRES CONFIRMATION)
 # ------------------------------------------------------------
 def _safe_import():
     try:
@@ -243,7 +258,7 @@ def execute_action(action_name, params=None):
         return f"Action '{action_name}' not recognized."
 
 # ------------------------------------------------------------
-# 9. Brain interaction logging
+# 10. Brain interaction logging
 # ------------------------------------------------------------
 def _ensure_brain_logs_table():
     with sqlite3.connect("arai_africa.db") as conn:
@@ -269,7 +284,7 @@ def log_brain_interaction(user_email, prompt, response, action_requested=None, a
         conn.commit()
 
 # ------------------------------------------------------------
-# 10. Rate limiting (simple in‑memory per user)
+# 11. Rate limiting (simple in‑memory per user)
 # ------------------------------------------------------------
 _rate_limit_store = {}
 def _check_rate_limit(user_id, max_requests_per_minute=10):
@@ -286,10 +301,11 @@ def _check_rate_limit(user_id, max_requests_per_minute=10):
     return True
 
 # ------------------------------------------------------------
-# 11. Core reasoning with fallback & caching (NO AUTO‑EXECUTION)
+# 12. LLM generation with fallback chain
 # ------------------------------------------------------------
 def llm_generate(messages):
-    """Try OpenAI first, then Groq if available. Returns response text."""
+    """Try OpenAI, then Groq, then local Ollama. Returns response text."""
+    # Try OpenAI
     if client:
         try:
             response = client.chat.completions.create(
@@ -300,7 +316,8 @@ def llm_generate(messages):
             )
             return response.choices[0].message.content
         except Exception as e:
-            st.warning(f"OpenAI error: {e}. Falling back to Groq if available.")
+            st.warning(f"OpenAI error: {e}. Falling back to Groq or local.")
+    # Fallback to Groq
     if groq_client and GROQ_AVAILABLE:
         try:
             response = groq_client.chat.completions.create(
@@ -311,9 +328,28 @@ def llm_generate(messages):
             )
             return response.choices[0].message.content
         except Exception as e:
-            return f"⚠️ Brain error: {str(e)}"
-    return "⚠️ Brain unavailable. Please set an API key."
+            st.warning(f"Groq error: {e}. Falling back to local Ollama.")
+    # Local LLM via Ollama
+    if OLLAMA_AVAILABLE:
+        try:
+            # Use the last user message as prompt
+            last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+            if not last_user_msg:
+                last_user_msg = messages[-1]["content"]
+            response = requests.post(
+                "http://localhost:11434/api/generate",
+                json={"model": "llama2", "prompt": last_user_msg, "stream": False, "options": {"num_predict": 500}},
+                timeout=30
+            )
+            if response.status_code == 200:
+                return response.json()["response"]
+        except Exception as e:
+            st.warning(f"Ollama error: {e}")
+    return "⚠️ Brain unavailable. No LLM service reachable. Please check API keys or start Ollama."
 
+# ------------------------------------------------------------
+# 13. Core reasoning with fallback & caching (NO AUTO‑EXECUTION)
+# ------------------------------------------------------------
 def brain_query_with_actions(user_input, user_id="anonymous"):
     # Rate limit check
     if not _check_rate_limit(user_id, max_requests_per_minute=10):
@@ -324,7 +360,6 @@ def brain_query_with_actions(user_input, user_id="anonymous"):
     if cache_key in _cache:
         result, timestamp = _cache[cache_key]
         if time.time() - timestamp < 300:  # 5 minutes for identical questions
-            # Also return no pending action for cached result
             return result, None
 
     messages = [
@@ -377,7 +412,7 @@ IMPORTANT DISCLAIMER: Your responses are for informational purposes only. Always
                 log_brain_interaction(user_id, user_input, answer, action_requested=None, action_executed=False)
                 return answer, None
 
-        # If no tool calls, fallback to plain LLM (OpenAI or Groq)
+        # If no tool calls, fallback to plain LLM (OpenAI, Groq, or Ollama)
         answer = llm_generate(messages)
         if "UNAVAILABLE:" in answer:
             suggestion = answer.replace("UNAVAILABLE:", "").strip()
@@ -389,7 +424,6 @@ IMPORTANT DISCLAIMER: Your responses are for informational purposes only. Always
             pending_action = None
             if "{\"action\":" in answer:
                 try:
-                    # Extract JSON block
                     import re
                     json_match = re.search(r'\{[^{}]*"action"[^{}]*\}', answer)
                     if json_match:
@@ -411,7 +445,7 @@ IMPORTANT DISCLAIMER: Your responses are for informational purposes only. Always
         return error_msg, None
 
 # ------------------------------------------------------------
-# 12. Proactive insights (unchanged)
+# 14. Proactive insights
 # ------------------------------------------------------------
 def proactive_insights():
     _, aml_monitoring, load_transactions, add_notification = _safe_import()
@@ -438,11 +472,11 @@ def proactive_insights():
         pass
 
 # ------------------------------------------------------------
-# 13. Streamlit UI Widget (with disclaimer acknowledgment and confirmation buttons)
+# 15. Streamlit UI Widget (with disclaimer acknowledgment, confirmation buttons, and local LLM indicator)
 # ------------------------------------------------------------
 def render_brain_widget():
-    if not openai_api_key and not groq_api_key:
-        st.error("🧠 Brain disabled: No OpenAI or Groq API key. Please add OPENAI_API_KEY or GROQ_API_KEY to secrets.toml.")
+    if not openai_api_key and not groq_api_key and not OLLAMA_AVAILABLE:
+        st.error("🧠 Brain disabled: No OpenAI/Groq API key and no local Ollama. Please add API keys or start Ollama.")
         return
 
     # Check if user has acknowledged the disclaimer for this session
@@ -460,6 +494,10 @@ def render_brain_widget():
         return
 
     st.markdown("### 🧠 ARAI Brain")
+    if OLLAMA_AVAILABLE:
+        st.caption("🟢 Local LLM (Ollama) available – offline mode supported.")
+    else:
+        st.caption("Using cloud LLMs (OpenAI/Groq) – set API keys or install Ollama for offline fallback.")
     st.caption("Ask me about finance, market trends, contract fairness, or building material prices.")
     st.caption("I can propose actions (e.g., add receipt, run AML). You will be asked to confirm before anything is executed.")
 
@@ -515,7 +553,6 @@ def render_brain_widget():
             if pending_action:
                 st.markdown(answer)
                 st.session_state.brain_pending_action = pending_action
-                # Also store the answer in messages for history
                 st.session_state.brain_messages.append({"role": "assistant", "content": answer})
             else:
                 st.markdown(answer)
