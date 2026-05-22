@@ -501,7 +501,7 @@ def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS organizations (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, teams_webhook TEXT, blockchain_anchor TEXT)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, org_id TEXT NOT NULL, created_at TEXT NOT NULL, totp_secret TEXT, language TEXT DEFAULT 'en', consent_given INTEGER DEFAULT 0)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, org_id TEXT NOT NULL, created_at TEXT NOT NULL, totp_secret TEXT, language TEXT DEFAULT 'en', consent_given INTEGER DEFAULT 0, industry TEXT DEFAULT 'Fintech')''')
     c.execute('''CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, merchant TEXT NOT NULL, original_merchant TEXT, total_amount REAL, total_amount_usd REAL, tax_amount REAL, tax_amount_usd REAL, receipt_date TEXT, filename TEXT, category TEXT, created_at TEXT, created_by TEXT, confidence TEXT, has_image INTEGER, currency TEXT, tags TEXT, notes TEXT, tax_deductible INTEGER, share_token TEXT, share_count INTEGER, imported INTEGER, workflow_status TEXT, risk_score REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS receipt_images (receipt_id TEXT PRIMARY KEY, image_base64 TEXT, FOREIGN KEY (receipt_id) REFERENCES receipts(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, date TEXT, time TEXT, transaction_type TEXT, amount REAL, sender TEXT, receiver TEXT, reference TEXT, status TEXT, provider TEXT, currency TEXT, risk_score REAL, workflow_status TEXT, wallet TEXT, fee REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
@@ -559,6 +559,8 @@ def migrate_db():
             conn.execute("ALTER TABLE users ADD COLUMN language TEXT DEFAULT 'en'")
         if 'consent_given' not in existing_cols:
             conn.execute("ALTER TABLE users ADD COLUMN consent_given INTEGER DEFAULT 0")
+        if 'industry' not in existing_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN industry TEXT DEFAULT 'Fintech'")
         cursor2 = conn.execute("PRAGMA table_info(landlords)")
         landlord_cols = [row[1] for row in cursor2.fetchall()]
         if 'expiry_date' not in landlord_cols:
@@ -744,7 +746,6 @@ def get_live_forex(from_curr="USD", to_curr="KES"):
     except Exception:
         return None
 
-# ==================== PDF EXTRACTION ====================
 def extract_contract_info_from_pdf(file_bytes):
     try:
         with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
@@ -785,6 +786,14 @@ def add_receipt(merchant, amount, tax, date, filename, category=None, image_base
     tags = [sanitise(t) for t in (tags or [])]
     org_id = current_org_id()
     if not org_id: return None
+    # Free tier limit check (Starter plan)
+    plan = get_user_plan()
+    receipts_used = get_receipt_count_this_month()
+    if plan == "Starter" and receipts_used >= 50:
+        st.error("Starter plan limit reached (50 receipts/month). Please upgrade to Professional or Enterprise.")
+        if st.button("Upgrade Now", key="upgrade_from_receipt"):
+            st.info("Redirect to payment page... (integrate Stripe)")
+        return None
     if not category and st.session_state.get('auto_categorize', True):
         with get_db() as conn:
             rules = conn.execute('SELECT keyword, category FROM categorization_rules WHERE org_id = ? ORDER BY priority DESC', (org_id,)).fetchall()
@@ -808,6 +817,17 @@ def add_receipt(merchant, amount, tax, date, filename, category=None, image_base
     add_notification("Receipt added", f"{merchant} - {format_currency(amount, currency)}", "success")
     log_audit("receipt_created", f"Added {merchant} for {amount} {currency}")
     return receipt_id
+
+def get_user_plan():
+    # Placeholder – integrate Stripe later
+    return "Professional"  # or "Starter", "Enterprise"
+
+def get_receipt_count_this_month():
+    with get_db() as conn:
+        start_of_month = datetime.now().replace(day=1).strftime('%Y-%m-%d')
+        count = conn.execute("SELECT COUNT(*) FROM receipts WHERE org_id=? AND created_at >= ?",
+                             (current_org_id(), start_of_month)).fetchone()[0]
+        return count
 
 def load_receipts():
     with get_db() as conn:
@@ -1088,7 +1108,6 @@ def detect_mule_accounts(transactions, min_incoming=5, min_outgoing=5):
             mules.append({'account': acc, 'incoming': len(inc), 'outgoing': len(outgoing.get(acc,[])), 'total_in': sum(t.get('amount',0) for t in inc), 'total_out': sum(t.get('amount',0) for t in outgoing.get(acc,[]))})
     return mules
 
-# Expanded COMPLIANCE_RULES_DB (12 African countries)
 COMPLIANCE_RULES_DB = {
     'Kenya': {'cbk_rules':[{'name':'CTR','threshold':1000000,'currency':'KES'}], 'reporting_forms':['STR-1']},
     'Nigeria': {'cbn_rules':[{'name':'CTR','threshold':5000000,'currency':'NGN'}], 'reporting_forms':['CBN-STR']},
@@ -1385,6 +1404,57 @@ AFRICAN_BANKS = {
 def parse_bank_statement(file_bytes, bank_name):
     return [{'date': datetime.now().strftime('%Y-%m-%d'), 'amount': random.uniform(100,5000), 'provider':bank_name, 'currency':'USD', 'status':'Completed'} for _ in range(5)]
 
+# ==================== COMPLIANCE SCORE FUNCTION ====================
+def calculate_compliance_score():
+    score = 100
+    transactions = load_transactions()
+    alerts = aml_monitoring(transactions)
+    score -= min(len(alerts) * 5, 30)
+    with get_db() as conn:
+        user = conn.execute("SELECT totp_secret FROM users WHERE email = ?", (st.session_state.user['email'],)).fetchone()
+        if not user or not user['totp_secret']:
+            score -= 15
+    return max(0, min(100, score))
+
+def show_compliance_gauge(score):
+    fig = go.Figure(go.Indicator(
+        mode="gauge+number",
+        value=score,
+        title={'text': "Compliance Score"},
+        gauge={
+            'axis': {'range': [0, 100]},
+            'bar': {'color': "#2C5F82"},
+            'steps': [
+                {'range': [0, 50], 'color': "#D62828"},
+                {'range': [50, 70], 'color': "#FFB347"},
+                {'range': [70, 100], 'color': "#2E8B57"}],
+            'threshold': {'line': {'color': "red", 'width': 4}, 'thickness': 0.75, 'value': 90}
+        }
+    ))
+    fig.update_layout(height=250, margin=dict(l=20, r=20, t=40, b=20))
+    st.plotly_chart(fig, use_container_width=True)
+
+# ==================== QUICKBOOKS MIGRATION ====================
+def quickbooks_migration():
+    st.markdown("### 📥 Migrate from QuickBooks")
+    st.write("Upload your QuickBooks exported CSV (transactions). We'll map columns automatically.")
+    uploaded = st.file_uploader("QuickBooks CSV", type=['csv'])
+    if uploaded:
+        df = pd.read_csv(uploaded)
+        mapped = []
+        for _, row in df.iterrows():
+            try:
+                date = pd.to_datetime(row['Date']).strftime('%Y-%m-%d')
+                amount = float(row['Amount'])
+                provider = row.get('Description', 'QuickBooks Import')[:50]
+                mapped.append({'date': date, 'amount': abs(amount), 'provider': provider, 'currency': 'USD', 'status': 'Completed'})
+            except:
+                continue
+        if st.button("Import to ARAI"):
+            for tx in mapped:
+                add_transaction(tx)
+            st.success(f"Imported {len(mapped)} transactions")
+
 # ==================== FEATURES SHOWCASE MODULE ====================
 def features_showcase_module():
     st.markdown(f"## 📋 {t('features_title')}")
@@ -1507,6 +1577,21 @@ def employee_budget_module():
 # ==================== FORESIGHT ENGINE MODULE ====================
 def foresight_engine():
     st.markdown(f"## 🔮 {t('foresight_title')}")
+    
+    # Option to generate demo data for forecasting
+    if st.button("Generate Demo Data for Forecasting"):
+        dates = [datetime.now() - timedelta(days=i) for i in range(90, 0, -1)]
+        amounts = [random.uniform(100, 5000) for _ in range(90)]
+        for d, a in zip(dates, amounts):
+            add_transaction({
+                'date': d.strftime('%Y-%m-%d'),
+                'amount': a,
+                'provider': 'Demo Data',
+                'currency': st.session_state.display_currency,
+                'status': 'Completed'
+            })
+        st.success("90 days of demo transactions added. Refresh forecast.")
+        st.rerun()
     
     @st.cache_data(ttl=3600)
     def get_external_market_data():
@@ -1956,9 +2041,52 @@ def graph_fraud_module():
     txs = load_transactions()
     cycles = detect_circular_payments(txs)
     mules = detect_mule_accounts(txs)
-    if cycles: st.warning(f"Found {len(cycles)} circular payment loops"); [st.write(" → ".join(c)) for c in cycles[:5]]
-    else: st.success("No circular payments")
-    if mules: st.warning(f"Found {len(mules)} potential mule accounts"); [st.write(f"{m['account']}: {m['incoming']} in, {m['outgoing']} out") for m in mules[:5]]
+    
+    # Build interactive network graph
+    G = nx.DiGraph()
+    for tx in txs[:200]:  # limit for performance
+        s = tx.get('sender', tx.get('customer', ''))
+        r = tx.get('receiver', tx.get('merchant', ''))
+        if s and r and s != r:
+            G.add_edge(s, r, amount=tx.get('amount', 0))
+    
+    if G.number_of_nodes() > 0:
+        try:
+            pos = nx.spring_layout(G, k=1, iterations=50)
+            edge_trace = []
+            for edge in G.edges(data=True):
+                x0, y0 = pos[edge[0]]
+                x1, y1 = pos[edge[1]]
+                edge_trace.append(go.Scatter(x=[x0, x1, None], y=[y0, y1, None],
+                                             mode='lines', line=dict(width=1, color='#888'),
+                                             hoverinfo='none'))
+            node_x = [pos[node][0] for node in G.nodes()]
+            node_y = [pos[node][1] for node in G.nodes()]
+            node_trace = go.Scatter(x=node_x, y=node_y, mode='markers+text',
+                                    text=list(G.nodes()), textposition="top center",
+                                    marker=dict(size=20, color='#2C5F82'),
+                                    hoverinfo='text')
+            fig = go.Figure(data=edge_trace + [node_trace],
+                            layout=go.Layout(title='Transaction Network',
+                                             showlegend=False,
+                                             hovermode='closest',
+                                             xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
+                                             yaxis=dict(showgrid=False, zeroline=False, showticklabels=False)))
+            st.plotly_chart(fig, use_container_width=True)
+        except Exception as e:
+            st.warning(f"Could not display graph: {e}")
+    
+    # Show textual alerts
+    if cycles:
+        st.warning(f"Found {len(cycles)} circular payment loops")
+        for c in cycles[:5]:
+            st.write(" → ".join(c))
+    else:
+        st.success("No circular payments")
+    if mules:
+        st.warning(f"Found {len(mules)} potential mule accounts")
+        for m in mules[:5]:
+            st.write(f"{m['account']}: {m['incoming']} in, {m['outgoing']} out")
 
 def compliance_search_module():
     st.markdown(f"## 🔎 {t('compliance_search')}")
@@ -1971,30 +2099,34 @@ def compliance_search_module():
 
 def batch_import_module():
     st.markdown(f"## 📁 {t('batch_import')}")
-    uploaded = st.file_uploader("CSV/Excel", type=['csv','xlsx','xls'])
-    if uploaded:
-        if detect_suspicious_file(uploaded):
-            log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
-            set_system_lock(True)
-            st.error("Malicious file detected. System locked.")
-            st.stop()
-        ok, msg = validate_file_upload(uploaded, max_size_mb=10, allowed_types=['text/csv','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
-        if not ok:
-            st.error(msg)
-            return
-        try:
-            df = pd.read_csv(uploaded) if uploaded.name.endswith('.csv') else pd.read_excel(uploaded, engine='openpyxl')
-        except Exception as e:
-            st.error(f"Error reading file: {e}")
-            return
-        st.dataframe(df.head())
-        if st.button("Smart Import"):
-            txs, msg = smart_import_csv(df)
-            if txs:
-                for tx in txs: add_transaction(tx)
-                st.success(msg)
-            else: st.error(msg)
+    tab1, tab2 = st.tabs(["CSV/Excel Import", "QuickBooks Migration"])
+    with tab1:
+        uploaded = st.file_uploader("CSV/Excel", type=['csv','xlsx','xls'])
+        if uploaded:
+            if detect_suspicious_file(uploaded):
+                log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
+                send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+                set_system_lock(True)
+                st.error("Malicious file detected. System locked.")
+                st.stop()
+            ok, msg = validate_file_upload(uploaded, max_size_mb=10, allowed_types=['text/csv','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+            if not ok:
+                st.error(msg)
+                return
+            try:
+                df = pd.read_csv(uploaded) if uploaded.name.endswith('.csv') else pd.read_excel(uploaded, engine='openpyxl')
+            except Exception as e:
+                st.error(f"Error reading file: {e}")
+                return
+            st.dataframe(df.head())
+            if st.button("Smart Import"):
+                txs, msg = smart_import_csv(df)
+                if txs:
+                    for tx in txs: add_transaction(tx)
+                    st.success(msg)
+                else: st.error(msg)
+    with tab2:
+        quickbooks_migration()
 
 def xml_export_module():
     st.markdown(f"## 📄 {t('xml_export')}")
@@ -2035,7 +2167,7 @@ def user_activity_module():
 
 def settings_module():
     st.markdown(f"## ⚙️ {t('settings')}")
-    tabs = st.tabs([t('general'), t('2fa'), t('email_reports'), t('language'), t('auto_categorization'), t('delete_my_data'), "Organisation Modules", "🌐 Translations"])
+    tabs = st.tabs([t('general'), t('2fa'), t('email_reports'), t('language'), t('auto_categorization'), t('delete_my_data'), "Organisation Modules", "🌐 Translations", "Industry"])
     with tabs[0]:
         st.session_state.auto_categorize = st.toggle(t('auto_categorization'), st.session_state.get('auto_categorize', True))
         if st.button(t('generate_demo_data')): generate_demo_data(); st.success(t('demo_data_added'))
@@ -2083,6 +2215,18 @@ def settings_module():
         if st.button("Generate Translations File (One-time)", key="gen_translations"):
             generate_all_translations()
             st.success("Done! Please refresh the app.")
+    with tabs[8]:
+        st.markdown("### 🏭 Industry Settings")
+        industries = ["Fintech", "Property Management", "NGO", "Construction"]
+        current_industry = st.session_state.user.get('industry', 'Fintech')
+        selected_industry = st.selectbox("Select your industry", industries, index=industries.index(current_industry))
+        if selected_industry != current_industry:
+            with get_db() as conn:
+                conn.execute("UPDATE users SET industry = ? WHERE email = ?", (selected_industry, st.session_state.user['email']))
+                conn.commit()
+            st.session_state.user['industry'] = selected_industry
+            st.success(f"Industry set to {selected_industry}. Dashboard will update.")
+            st.rerun()
 
 def help_module():
     st.markdown(f"## ℹ️ {t('help')}")
@@ -2899,7 +3043,6 @@ def module_management_ui():
                 st.success(f"Disabled {plugin['name']}")
                 st.rerun()
 
-# ==================== LEGAL PAGES ====================
 def terms_of_service():
     st.markdown(f"## {t('terms_of_service')}")
     st.markdown("""
@@ -3038,9 +3181,6 @@ def dpa():
     To sign this DPA, contact legal@arai.africa.
     """)
 
-# ==================== EMAIL VERIFICATION HELPERS ====================
-import random
-
 def generate_verification_code():
     return str(random.randint(100000, 999999))
 
@@ -3114,6 +3254,11 @@ def luxury_dashboard():
     </div>
     """, unsafe_allow_html=True)
     st.warning(t('legal_disclaimer'))
+    
+    # Compliance score gauge
+    score = calculate_compliance_score()
+    show_compliance_gauge(score)
+    
     receipts = load_receipts()
     transactions = load_transactions()
     total = sum(r['total_amount'] for r in receipts)
@@ -3123,6 +3268,45 @@ def luxury_dashboard():
     with col2: st.metric(f"💰 {t('total_value')}", format_currency(total, st.session_state.display_currency))
     with col3: st.metric(f"🔄 {t('transactions')}", len(transactions))
     with col4: st.metric(f"⏳ {t('pending_tasks')}", len(pending))
+    st.markdown("---")
+    
+    # Industry‑specific widgets
+    industry = st.session_state.user.get('industry', 'Fintech')
+    if industry == "Fintech":
+        st.markdown("### 📊 Fintech Intelligence")
+        col1, col2 = st.columns(2)
+        with col1:
+            alerts = aml_monitoring(transactions)
+            st.metric("AML Alerts", len(alerts), delta="⚠️ Review" if alerts else "✅ Clear")
+        with col2:
+            st.metric("Pending Reconciliation", len([t for t in transactions if t.get('status') != 'Completed']))
+        if alerts:
+            st.warning(f"Found {len(alerts)} potential AML issues. Review the AML module.")
+    elif industry == "Property Management":
+        st.markdown("### 🏢 Property Intelligence")
+        with get_db() as conn:
+            landlords = conn.execute("SELECT COUNT(*) FROM landlords WHERE org_id=?", (current_org_id(),)).fetchone()[0]
+            upcoming_payments = conn.execute("SELECT COUNT(*) FROM landlords WHERE next_due_date BETWEEN date('now') AND date('now','+7 days') AND org_id=?", (current_org_id(),)).fetchone()[0]
+        col1, col2 = st.columns(2)
+        with col1: st.metric("Active Leases", landlords)
+        with col2: st.metric("Upcoming Payments (7 days)", upcoming_payments)
+        st.info("📄 Manage your landlord contracts in the AM Testing module.")
+    elif industry == "NGO":
+        st.markdown("### 🤝 NGO Intelligence")
+        with get_db() as conn:
+            funds = conn.execute("SELECT SUM(current_balance) FROM petty_cash_funds WHERE org_id=?", (current_org_id(),)).fetchone()[0] or 0
+        st.metric("Total Petty Cash", format_currency(funds, st.session_state.display_currency))
+        st.info("💰 Track grant expenses and petty cash in the Petty Cash module.")
+    elif industry == "Construction":
+        st.markdown("### 🏗️ Construction Intelligence")
+        with get_db() as conn:
+            projects = conn.execute("SELECT COUNT(*) FROM capex_projects WHERE org_id=?", (current_org_id(),)).fetchone()[0]
+            budget = conn.execute("SELECT SUM(budget) FROM capex_projects WHERE org_id=?", (current_org_id(),)).fetchone()[0] or 0
+        col1, col2 = st.columns(2)
+        with col1: st.metric("Active Projects", projects)
+        with col2: st.metric("Total Budget", format_currency(budget, st.session_state.display_currency))
+        st.info("📐 Manage CAPEX projects in the CAPEX Projects module.")
+    
     st.markdown("---")
     col1, col2 = st.columns(2)
     with col1:
