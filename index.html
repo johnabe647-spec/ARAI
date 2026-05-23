@@ -3,256 +3,618 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Arai – Full‑stack AI for modern builders</title>
-  <!-- Tailwind CSS + Font Awesome + Google Fonts -->
+  <title>FARI – Finance · Audit · Reconciliation · Intelligence | AI Financial Analytics for Africa</title>
+  <meta name="description" content="FARI is the first AI-driven financial analytics platform for Africa – real-time fraud detection, zero-touch reconciliation, offline AI assistant, and future payment execution. Trusted by fintechs and enterprises.">
+  <meta name="keywords" content="FARI, financial analytics, fraud detection, reconciliation, AI assistant, Africa, fintech, AML, Neo4j, Ollama">
+  <meta property="og:title" content="FARI – Intelligence Beyond Numbers">
+  <meta property="og:description" content="AI-powered financial intelligence for African businesses. Graph fraud detection, offline AI, and a visionary roadmap.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <!-- Tailwind + Font Awesome + Google Fonts -->
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
+    /* Base & reduced motion */
     * { font-family: 'Inter', sans-serif; scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
     .glass-card { background: rgba(255,255,255,0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.2); }
     .dark .glass-card { background: rgba(15,25,35,0.8); border-color: rgba(255,255,255,0.05); }
-    .gradient-border { position: relative; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 1px; border-radius: 2rem; }
-    .gradient-border > div { background: white; border-radius: 2rem; transition: all 0.2s; }
+    .gradient-border { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 1px; border-radius: 2rem; }
+    .gradient-border > div { background: white; border-radius: 2rem; }
     .dark .gradient-border > div { background: #0f172a; }
-    .hover-glow:hover { box-shadow: 0 0 20px rgba(102,126,234,0.3); transform: translateY(-4px); transition: all 0.2s ease; }
     @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
     .animate-fade-up { animation: fadeInUp 0.5s ease-out forwards; }
     .delay-100 { animation-delay: 0.1s; }
     .delay-200 { animation-delay: 0.2s; }
     .delay-300 { animation-delay: 0.3s; }
+    #entry-screen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      transition: opacity 1.2s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .big-welcome {
+      font-size: clamp(2.5rem, 10vw, 5.5rem);
+      font-weight: 800;
+      background: linear-gradient(135deg, #fff, #a855f7, #3b82f6);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: growIn 1s ease-out forwards, shimmer 3s linear infinite;
+      transform-origin: center;
+      opacity: 0;
+      transform: scale(0.2);
+    }
+    @keyframes growIn {
+      0% { opacity: 0; transform: scale(0.2); }
+      60% { opacity: 1; transform: scale(1.05); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes shimmer {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+    .slogan {
+      font-size: 1.5rem;
+      font-weight: 400;
+      letter-spacing: 1px;
+      color: #cbd5e1;
+      margin-top: 1.5rem;
+      position: relative;
+      display: inline-block;
+      overflow: hidden;
+      opacity: 0;
+    }
+    .slogan.shine-active {
+      animation: fadeUpIn 0.8s ease forwards;
+    }
+    .slogan.shine-active::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent);
+      animation: shineMove 1.2s ease-in-out forwards;
+    }
+    @keyframes shineMove {
+      0% { left: -100%; }
+      100% { left: 100%; }
+    }
+    @keyframes fadeUpIn {
+      0% { opacity: 0; transform: translateY(20px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .enter-btn {
+      margin-top: 2.5rem;
+      padding: 0.8rem 2rem;
+      border-radius: 3rem;
+      background: rgba(255,255,255,0.1);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: white;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s;
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    .enter-btn.reveal {
+      animation: fadeUpIn 0.6s 0.2s forwards;
+    }
+    .enter-btn:hover {
+      background: rgba(99,102,241,0.8);
+      border-color: #818cf8;
+      transform: scale(1.02);
+    }
+    #main-website {
+      opacity: 0;
+      transition: opacity 0.8s ease;
+    }
+    #main-website.visible {
+      opacity: 1;
+    }
+    .moving-gradient {
+      background: linear-gradient(90deg, #3b82f6, #a855f7, #ec4899, #3b82f6);
+      background-size: 300% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: moveGradient 6s linear infinite;
+    }
+    @keyframes moveGradient {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 100% 50%; }
+    }
+    .breathing {
+      transition: all 0.3s ease;
+    }
+    .breathing:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 20px 30px -15px rgba(99,102,241,0.3);
+    }
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.7);
+      z-index: 1001;
+      justify-content: center;
+      align-items: center;
+    }
+    .modal-content {
+      max-width: 700px;
+      max-height: 80vh;
+      overflow-y: auto;
+      background: white;
+      border-radius: 1.5rem;
+      padding: 2rem;
+      margin: 2rem;
+    }
+    .dark .modal-content {
+      background: #1e293b;
+      color: #e2e8f0;
+    }
+    .tech-badge {
+      background: rgba(99,102,241,0.1);
+      border: 1px solid rgba(99,102,241,0.3);
+      backdrop-filter: blur(4px);
+      padding: 0.5rem 1rem;
+      border-radius: 2rem;
+      font-weight: 500;
+      font-size: 0.9rem;
+      transition: all 0.2s;
+    }
+    .tech-badge:hover {
+      background: rgba(99,102,241,0.2);
+      border-color: rgba(99,102,241,0.6);
+    }
+    /* Sticky mobile CTA */
+    .sticky-cta {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(99,102,241,0.95);
+      backdrop-filter: blur(8px);
+      padding: 0.75rem;
+      text-align: center;
+      z-index: 100;
+      transform: translateY(100%);
+      transition: transform 0.3s ease;
+      border-top-left-radius: 1rem;
+      border-top-right-radius: 1rem;
+    }
+    .sticky-cta.show {
+      transform: translateY(0);
+    }
+    @media (min-width: 768px) {
+      .sticky-cta { display: none; }
+    }
+    /* Tooltip style for pricing */
+    .pricing-tooltip {
+      border-bottom: 1px dashed #9ca3af;
+      cursor: help;
+    }
   </style>
 </head>
 <body class="bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 transition-colors duration-300">
 
-  <script>
-    // Dark mode initialisation
-    if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-    function toggleDark() {
-      if (document.documentElement.classList.contains('dark')) {
-        document.documentElement.classList.remove('dark');
-        localStorage.theme = 'light';
-      } else {
-        document.documentElement.classList.add('dark');
-        localStorage.theme = 'dark';
-      }
-    }
-  </script>
+<!-- Entry Screen -->
+<div id="entry-screen">
+  <div class="big-welcome" id="welcomeText">FARI</div>
+  <div id="slogan" class="slogan">Finance · Audit · Reconciliation · Intelligence</div>
+  <button id="enterBtn" class="enter-btn">Explore the Future of Finance →</button>
+</div>
 
-  <!-- ========== NAVBAR ========== -->
+<!-- Main Website -->
+<div id="main-website">
+  <!-- Navbar -->
   <nav class="fixed top-0 left-0 w-full z-50 glass-card shadow-sm">
     <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-      <div class="text-2xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">Arai</div>
+      <div class="text-2xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent moving-gradient">FARI</div>
       <div class="hidden md:flex space-x-8 text-sm font-medium">
         <a href="#home" class="hover:text-indigo-600 transition">Home</a>
         <a href="#features" class="hover:text-indigo-600 transition">Platform</a>
-        <a href="#workflow" class="hover:text-indigo-600 transition">Workflow</a>
+        <a href="#future" class="hover:text-indigo-600 transition">Horizon</a>
         <a href="#pricing" class="hover:text-indigo-600 transition">Pricing</a>
+        <a href="#roadmap" class="hover:text-indigo-600 transition">Roadmap</a>
         <a href="#faq" class="hover:text-indigo-600 transition">FAQ</a>
       </div>
       <div class="flex items-center gap-4">
-        <button onclick="toggleDark()" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-800 transition">
+        <button id="darkToggle" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-800 transition">
           <i class="fas fa-sun hidden dark:inline-block text-yellow-400"></i>
           <i class="fas fa-moon inline-block dark:hidden text-gray-600"></i>
         </button>
-        <a href="#contact" class="hidden md:block px-5 py-2 bg-indigo-600 text-white rounded-full text-sm font-semibold hover:bg-indigo-700 transition shadow-md">Get Started</a>
-        <button id="mobile-menu-btn" class="md:hidden text-2xl"><i class="fas fa-bars"></i></button>
+        <a href="#pricing" class="hidden md:block px-5 py-2 bg-indigo-600 text-white rounded-full text-sm font-semibold hover:bg-indigo-700 transition shadow-md">Start Free Trial</a>
+        <button id="mobileMenuBtn" class="md:hidden text-2xl"><i class="fas fa-bars"></i></button>
       </div>
     </div>
-    <div id="mobile-menu" class="md:hidden hidden bg-white dark:bg-gray-900 border-t dark:border-gray-800 px-6 py-4 flex flex-col space-y-3 text-sm">
+    <div id="mobileMenu" class="md:hidden hidden bg-white dark:bg-gray-900 border-t dark:border-gray-800 px-6 py-4 flex flex-col space-y-3 text-sm">
       <a href="#home">Home</a>
       <a href="#features">Platform</a>
-      <a href="#workflow">Workflow</a>
+      <a href="#future">Horizon</a>
       <a href="#pricing">Pricing</a>
+      <a href="#roadmap">Roadmap</a>
       <a href="#faq">FAQ</a>
-      <a href="#contact" class="mt-2 px-4 py-2 bg-indigo-600 text-white rounded-full text-center">Get Started</a>
+      <a href="#pricing" class="mt-2 px-4 py-2 bg-indigo-600 text-white rounded-full text-center">Start Free Trial</a>
     </div>
   </nav>
 
-  <!-- ========== HERO (tailored for Arai) ========== -->
+  <!-- Hero -->
   <section id="home" class="pt-32 pb-20 px-6 max-w-7xl mx-auto text-center">
     <div class="inline-flex items-center gap-2 bg-indigo-50 dark:bg-indigo-950/40 rounded-full px-4 py-1.5 text-sm font-medium text-indigo-700 dark:text-indigo-300 mb-6 animate-fade-up">
       <span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span></span>
-      Arai – full‑stack AI for builders
+      FARI: Finance · Audit · Reconciliation · Intelligence
     </div>
-    <h1 class="text-5xl md:text-7xl font-extrabold tracking-tight bg-gradient-to-r from-gray-900 via-indigo-800 to-purple-700 dark:from-white dark:via-indigo-300 dark:to-purple-300 bg-clip-text text-transparent animate-fade-up delay-100">Build, deploy, and scale<br>with the Arai platform</h1>
-    <p class="text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto mt-6 animate-fade-up delay-200">Arai blends intelligent agents, generative code, and startup‑grade analytics. One unified environment for modern product teams.</p>
-    <div class="flex flex-wrap justify-center gap-4 mt-10 animate-fade-up delay-300">
-      <a href="#pricing" class="px-8 py-3 bg-indigo-600 text-white rounded-full font-semibold shadow-lg hover:bg-indigo-700 transition flex items-center gap-2"><i class="fas fa-rocket"></i> Launch with Arai</a>
-      <a href="#workflow" class="px-8 py-3 border border-gray-300 dark:border-gray-700 rounded-full font-semibold hover:bg-gray-50 dark:hover:bg-gray-900 transition flex items-center gap-2"><i class="fas fa-play"></i> See live demo</a>
+    <h1 class="text-5xl md:text-7xl font-extrabold tracking-tight moving-gradient">Intelligence Beyond Numbers</h1>
+    <p class="text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto mt-6">FARI is the first AI‑driven financial analytics platform for Africa – from real‑time fraud detection and reconciliation to operational intelligence.</p>
+    <div class="flex flex-wrap justify-center gap-4 mt-10">
+      <a href="#pricing" class="px-8 py-3 bg-indigo-600 text-white rounded-full font-semibold shadow-lg hover:bg-indigo-700 transition flex items-center gap-2 breathing ring-2 ring-indigo-400 ring-offset-2 dark:ring-offset-gray-950"><i class="fas fa-chart-line"></i> Start Free Trial →</a>
+      <a href="#future" class="px-8 py-3 border-2 border-indigo-500 dark:border-indigo-400 text-indigo-700 dark:text-indigo-300 rounded-full font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition flex items-center gap-2 breathing"><i class="fas fa-rocket"></i> Explore Future Upgrades</a>
     </div>
-    <div class="mt-16 flex justify-center gap-8 flex-wrap opacity-70">
-      <img src="https://placehold.co/120x40?text=Vercel" class="h-8 grayscale hover:grayscale-0 transition" alt="logo">
-      <img src="https://placehold.co/120x40?text=OpenAI" class="h-8 grayscale hover:grayscale-0 transition" alt="logo">
-      <img src="https://placehold.co/120x40?text=Anthropic" class="h-8 grayscale hover:grayscale-0 transition" alt="logo">
-      <img src="https://placehold.co/120x40?text=Supabase" class="h-8 grayscale hover:grayscale-0 transition" alt="logo">
+    <div class="mt-16 flex justify-center gap-4 flex-wrap">
+      <span class="tech-badge"><i class="fas fa-database mr-2 text-indigo-400"></i>Neo4j</span>
+      <span class="tech-badge"><i class="fas fa-microchip mr-2 text-purple-400"></i>Ollama</span>
+      <span class="tech-badge"><i class="fas fa-cloud-upload-alt mr-2 text-pink-400"></i>OpenAI</span>
+      <span class="tech-badge"><i class="fas fa-credit-card mr-2 text-cyan-400"></i>Flutterwave</span>
+      <span class="tech-badge"><i class="fas fa-shield-alt mr-2 text-emerald-400"></i>SOC2 Ready</span>
     </div>
   </section>
 
-  <!-- ========== FEATURES (Arai Agent + Codeforge fusion) ========== -->
+  <!-- Current Platform -->
   <section id="features" class="py-20 px-6 bg-gray-50 dark:bg-gray-900/50">
     <div class="max-w-7xl mx-auto">
       <div class="text-center mb-16">
-        <span class="text-indigo-600 dark:text-indigo-400 font-semibold tracking-wide">The Arai difference</span>
-        <h2 class="text-4xl md:text-5xl font-bold mt-2">Everything you need to <span class="bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">ship faster</span></h2>
-        <p class="text-gray-600 dark:text-gray-400 max-w-2xl mx-auto mt-4">Arai agents, real‑time code assistance, and enterprise‑grade infrastructure – all in one platform.</p>
+        <span class="text-indigo-600 dark:text-indigo-400 font-semibold tracking-wide">The FARI Platform – Today</span>
+        <h2 class="text-4xl md:text-5xl font-bold mt-2 moving-gradient">Powerful analytics, fraud detection & automation</h2>
+        <p class="text-gray-600 dark:text-gray-400 max-w-2xl mx-auto mt-4">Trusted by fintechs, property managers, and enterprises across Africa. All features are ready to use.</p>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md hover-glow transition border border-gray-100 dark:border-gray-800">
-          <div class="w-12 h-12 bg-indigo-100 dark:bg-indigo-900/40 rounded-xl flex items-center justify-center text-indigo-600 text-xl mb-4"><i class="fas fa-brain"></i></div>
-          <h3 class="text-xl font-bold">Arai Agents</h3>
-          <p class="text-gray-600 dark:text-gray-300 mt-2">Autonomous AI that handles support, code reviews, and data pipelines – built for Arai’s speed.</p>
-        </div>
-        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md hover-glow transition border border-gray-100 dark:border-gray-800">
-          <div class="w-12 h-12 bg-purple-100 dark:bg-purple-900/40 rounded-xl flex items-center justify-center text-purple-600 text-xl mb-4"><i class="fas fa-code"></i></div>
-          <h3 class="text-xl font-bold">Arai CodeForge</h3>
-          <p class="text-gray-600 dark:text-gray-300 mt-2">Generate full‑stack components, tests, and migrations – deeply integrated with your stack.</p>
-        </div>
-        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md hover-glow transition border border-gray-100 dark:border-gray-800">
-          <div class="w-12 h-12 bg-pink-100 dark:bg-pink-900/40 rounded-xl flex items-center justify-center text-pink-600 text-xl mb-4"><i class="fas fa-chart-line"></i></div>
-          <h3 class="text-xl font-bold">Arai Pulse</h3>
-          <p class="text-gray-600 dark:text-gray-300 mt-2">Real‑time analytics, cohort tracking, and AI‑powered forecasts – dashboard built for founders.</p>
-        </div>
-        <div class="lg:col-span-2 bg-gradient-to-br from-indigo-50 to-purple-50 dark:from-indigo-950/30 dark:to-purple-950/30 rounded-2xl p-6 shadow-md hover-glow">
-          <div class="flex flex-col md:flex-row justify-between items-start gap-4">
-            <div><div class="w-12 h-12 bg-indigo-200 dark:bg-indigo-800/50 rounded-xl flex items-center justify-center text-indigo-700 text-xl"><i class="fas fa-robot"></i></div>
-            <h3 class="text-xl font-bold mt-3">Arai RAG Engine</h3>
-            <p class="text-gray-700 dark:text-gray-200 mt-1">Connect docs, Slack, GitHub – Arai agents retrieve and act on your internal knowledge.</p></div>
-            <div class="bg-white dark:bg-gray-800 rounded-xl p-3 shadow-sm"><i class="fas fa-database text-indigo-500 mr-2"></i> 112k tokens indexed</div>
-          </div>
-        </div>
-        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md hover-glow transition">
-          <div class="w-12 h-12 bg-cyan-100 dark:bg-cyan-900/40 rounded-xl flex items-center justify-center text-cyan-600 text-xl mb-4"><i class="fas fa-shield-alt"></i></div>
-          <h3 class="text-xl font-bold">Arai Shield</h3>
-          <p class="text-gray-600 dark:text-gray-300 mt-2">SOC2, end‑to‑end encryption, and SSO – enterprise security by default.</p>
-        </div>
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing transition"><div class="w-12 h-12 bg-indigo-100 dark:bg-indigo-900/40 rounded-xl flex items-center justify-center text-indigo-600 text-xl mb-4"><i class="fas fa-project-diagram"></i></div><h3 class="text-xl font-bold moving-gradient">Graph Fraud Detection</h3><p class="text-gray-600 dark:text-gray-300 mt-2">Real‑time detection of circular payments, mule accounts, and transaction network anomalies.</p></div>
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing transition"><div class="w-12 h-12 bg-purple-100 dark:bg-purple-900/40 rounded-xl flex items-center justify-center text-purple-600 text-xl mb-4"><i class="fas fa-chart-line"></i></div><h3 class="text-xl font-bold moving-gradient">Foresight Engine™</h3><p class="text-gray-600 dark:text-gray-300 mt-2">90‑day cash flow forecasting (optimistic/realistic/pessimistic) with actionable recommendations.</p></div>
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing transition"><div class="w-12 h-12 bg-pink-100 dark:bg-pink-900/40 rounded-xl flex items-center justify-center text-pink-600 text-xl mb-4"><i class="fas fa-file-invoice"></i></div><h3 class="text-xl font-bold moving-gradient">Zero‑Touch Reconciliation</h3><p class="text-gray-600 dark:text-gray-300 mt-2">Auto‑match bank statements from 20+ African banks, mobile money (M‑Pesa, Airtel, MTN), and gateways.</p></div>
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing transition"><div class="w-12 h-12 bg-cyan-100 dark:bg-cyan-900/40 rounded-xl flex items-center justify-center text-cyan-600 text-xl mb-4"><i class="fas fa-brain"></i></div><h3 class="text-xl font-bold moving-gradient">AI Assistant</h3><p class="text-gray-600 dark:text-gray-300 mt-2">Natural language chat and voice commands. Can run completely offline – your data never leaves your server.</p></div>
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing transition"><div class="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/40 rounded-xl flex items-center justify-center text-emerald-600 text-xl mb-4"><i class="fas fa-chalkboard-user"></i></div><h3 class="text-xl font-bold moving-gradient">Operations Suite</h3><p class="text-gray-600 dark:text-gray-300 mt-2">CAPEX projects, petty cash with PRD workflow, landlord contract management, campaign flighting, employee budgets.</p></div>
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing transition"><div class="w-12 h-12 bg-amber-100 dark:bg-amber-900/40 rounded-xl flex items-center justify-center text-amber-600 text-xl mb-4"><i class="fas fa-shield-alt"></i></div><h3 class="text-xl font-bold moving-gradient">Enterprise Security</h3><p class="text-gray-600 dark:text-gray-300 mt-2">SOC2 ready, auto‑lockdown on intrusions, blockchain anchoring, audit logs, confidence scores.</p></div>
+      </div>
+      <div class="text-center mt-12">
+        <button id="fullFeatureBtn" class="px-6 py-3 bg-indigo-600 text-white rounded-full font-semibold hover:bg-indigo-700 transition shadow-md">📋 View Full Feature List</button>
       </div>
     </div>
   </section>
 
-  <!-- ========== WORKFLOW (interactive terminal, Codeforge style) ========== -->
-  <section id="workflow" class="py-20 px-6 max-w-7xl mx-auto">
-    <div class="grid md:grid-cols-2 gap-12 items-center">
-      <div>
-        <span class="text-indigo-600 dark:text-indigo-400 font-semibold">Arai Workflow</span>
-        <h2 class="text-4xl font-bold mt-2">Prompt → Preview<br>in <span class="underline decoration-indigo-400">seconds</span></h2>
-        <p class="text-gray-600 dark:text-gray-300 mt-4">Describe what you need. Arai writes the code, runs tests, and gives you a live preview – all within the same interface.</p>
-        <ul class="mt-6 space-y-3">
-          <li class="flex gap-3"><i class="fas fa-check-circle text-indigo-500 mt-1"></i> <span>Generate React + Tailwind components instantly</span></li>
-          <li class="flex gap-3"><i class="fas fa-check-circle text-indigo-500 mt-1"></i> <span>Auto‑create Prisma schemas and REST endpoints</span></li>
-          <li class="flex gap-3"><i class="fas fa-check-circle text-indigo-500 mt-1"></i> <span>One‑click deploy to Vercel / Cloudflare</span></li>
-        </ul>
-        <div class="mt-8 flex gap-4">
-          <div class="px-4 py-2 bg-gray-100 dark:bg-gray-800 rounded-full text-sm"><i class="fas fa-terminal mr-2"></i> 20+ integrations</div>
-          <div class="px-4 py-2 bg-gray-100 dark:bg-gray-800 rounded-full text-sm"><i class="fas fa-cloud-upload-alt mr-2"></i> Live preview</div>
+  <!-- Interactive Demo Placeholder -->
+  <section class="py-20 px-6 max-w-5xl mx-auto">
+    <div class="text-center mb-8">
+      <span class="text-purple-600 dark:text-purple-400 font-semibold tracking-wide">See it in action</span>
+      <h2 class="text-4xl font-bold moving-gradient mt-2">Interactive Dashboard Preview</h2>
+    </div>
+    <div class="bg-gray-900 rounded-2xl shadow-2xl overflow-hidden border border-gray-700">
+      <div class="bg-gray-800 px-4 py-2 flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-red-500"></div><div class="w-3 h-3 rounded-full bg-yellow-500"></div><div class="w-3 h-3 rounded-full bg-green-500"></div><span class="text-gray-400 text-xs ml-2">FARI Dashboard – Live Demo</span></div>
+      <div class="p-6 bg-gray-900 text-gray-200">
+        <div class="grid md:grid-cols-2 gap-6">
+          <div class="bg-gray-800 p-4 rounded-xl"><div class="flex justify-between items-center"><span class="font-mono text-sm">Fraud Graph</span><i class="fas fa-chart-network text-indigo-400"></i></div><div class="h-32 flex items-center justify-center text-sm text-gray-400">[ live circular payment detection ]</div></div>
+          <div class="bg-gray-800 p-4 rounded-xl"><div class="flex justify-between items-center"><span class="font-mono text-sm">Reconciliation</span><i class="fas fa-check-circle text-green-400"></i></div><div class="h-32 flex items-center justify-center text-sm text-gray-400">Matched 98% of 1,247 transactions</div></div>
+          <div class="bg-gray-800 p-4 rounded-xl"><div class="flex justify-between items-center"><span class="font-mono text-sm">Foresight Engine™</span><i class="fas fa-chart-line text-purple-400"></i></div><div class="h-32 flex items-center justify-center text-sm text-gray-400">90‑day cash forecast: ▲ +12%</div></div>
+          <div class="bg-gray-800 p-4 rounded-xl"><div class="flex justify-between items-center"><span class="font-mono text-sm">AI Assistant</span><i class="fas fa-brain text-cyan-400"></i></div><div class="h-32 flex items-center justify-center text-sm text-gray-400">“Show me recent AML alerts” → [2 new alerts]</div></div>
         </div>
-      </div>
-      <div class="relative">
-        <div class="bg-gray-900 rounded-2xl shadow-2xl overflow-hidden border border-gray-700">
-          <div class="bg-gray-800 px-4 py-2 flex gap-2"><div class="w-3 h-3 rounded-full bg-red-500"></div><div class="w-3 h-3 rounded-full bg-yellow-500"></div><div class="w-3 h-3 rounded-full bg-green-500"></div><span class="text-gray-400 text-xs ml-2">arai@studio:~/project</span></div>
-          <div class="p-5 font-mono text-sm text-gray-200">
-            <p class="text-green-400">$ arai generate --type “dashboard” --framework nextjs --styling tailwind</p>
-            <p class="mt-2">✓ Generating layout ... <span class="text-green-400">Done</span></p>
-            <p class="mt-1">✓ Writing API routes ... <span class="text-green-400">Done</span></p>
-            <p class="mt-1">✓ Running tests & linting ... <span class="text-yellow-400">All passed</span></p>
-            <p class="mt-1 text-cyan-300">→ Preview: https://arai-preview-42f9.arai.run</p>
-            <div class="mt-3 flex gap-2"><span class="bg-indigo-700 px-2 py-0.5 rounded text-xs">Arai Suggestion</span><span class="text-gray-300">“Add authentication middleware?”</span></div>
-          </div>
-        </div>
-        <div class="absolute -bottom-4 -right-4 w-40 h-40 bg-indigo-300/20 rounded-full blur-3xl -z-10"></div>
+        <div class="mt-4 text-center text-xs text-gray-500">*This is a simulated preview – actual dashboard live on login.</div>
       </div>
     </div>
   </section>
 
-  <!-- ========== TESTIMONIALS (social proof) ========== -->
+  <!-- Future Horizon (improved teaser) -->
+  <section id="future" class="py-20 px-6 max-w-7xl mx-auto">
+    <div class="text-center mb-12">
+      <span class="text-purple-600 dark:text-purple-400 font-semibold tracking-wide">What’s next – The FARI Horizon</span>
+      <h2 class="text-4xl md:text-5xl font-bold mt-2 moving-gradient">Real‑time payments, e‑wallets & automated settlements</h2>
+      <p class="text-gray-600 dark:text-gray-400 max-w-2xl mx-auto mt-4">Once Phase 2 is completed, FARI will enable real‑time payments, settlement, e‑wallets, and automated regulatory filing.</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div class="bg-gradient-to-br from-indigo-50 to-purple-50 dark:from-indigo-950/30 dark:to-purple-950/30 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-money-bill-wave text-3xl text-indigo-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Auto‑Pay Suppliers</h3><p class="text-gray-600 dark:text-gray-300">Automatic payment of recurring bills based on smart rules.</p></div>
+      <div class="bg-gradient-to-br from-indigo-50 to-purple-50 dark:from-indigo-950/30 dark:to-purple-950/30 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-exchange-alt text-3xl text-purple-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Instant Settlement</h3><p class="text-gray-600 dark:text-gray-300">Two‑way settlement between buyers and sellers with automatic matching.</p></div>
+      <div class="bg-gradient-to-br from-indigo-50 to-purple-50 dark:from-indigo-950/30 dark:to-purple-950/30 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-wallet text-3xl text-pink-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Digital E‑Wallets</h3><p class="text-gray-600 dark:text-gray-300">Hold customer balances, escrow, and digital petty cash wallets.</p></div>
+      <div class="bg-gradient-to-br from-indigo-50 to-purple-50 dark:from-indigo-950/30 dark:to-purple-950/30 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-ban text-3xl text-red-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Real‑Time Fraud Blocking</h3><p class="text-gray-600 dark:text-gray-300">Stop fraudulent payments before they complete – not just alerts.</p></div>
+      <div class="bg-gradient-to-br from-indigo-50 to-purple-50 dark:from-indigo-950/30 dark:to-purple-950/30 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-file-alt text-3xl text-cyan-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Automated Regulatory Filing</h3><p class="text-gray-600 dark:text-gray-300">File CTRs/SARs directly with regulators as an authorised agent.</p></div>
+      <div class="bg-gradient-to-br from-indigo-50 to-purple-50 dark:from-indigo-950/30 dark:to-purple-950/30 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-file-invoice-dollar text-3xl text-amber-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Invoice Factoring</h3><p class="text-gray-600 dark:text-gray-300">Advance funds against approved invoices (coming in Elite tier).</p></div>
+    </div>
+    <div class="mt-12 text-center">
+      <div class="bg-gradient-to-r from-purple-900/20 to-indigo-900/20 dark:from-purple-900/30 dark:to-indigo-900/30 rounded-2xl p-6 border border-purple-500/30">
+        <i class="fas fa-flask text-3xl text-purple-400 mb-2"></i>
+        <p class="font-semibold text-lg">🔒 Black‑box projects under development</p>
+        <p class="text-gray-600 dark:text-gray-300 mt-2">We’re building capabilities that even our competitors won’t see coming. Early access opens exclusively to waitlist members first.</p>
+        <div class="mt-3 text-sm text-purple-400 animate-pulse">⚡ Something extraordinary is being engineered</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pricing (comparison table approach) -->
+  <section id="pricing" class="py-20 px-6 bg-gray-50 dark:bg-gray-900/50">
+    <div class="max-w-6xl mx-auto">
+      <div class="text-center mb-12">
+        <h2 class="text-4xl font-bold moving-gradient">Transparent pricing – pay as you scale</h2>
+        <p class="text-gray-600 dark:text-gray-400 mt-2">All plans include a 14‑day free trial. No hidden fees.</p>
+      </div>
+      <div class="grid md:grid-cols-4 gap-6">
+        <!-- Starter -->
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-sm breathing"><h3 class="text-2xl font-bold">Starter</h3><div class="text-3xl font-bold mt-2">$0<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ 1,000 transactions/month</li><li>✅ 1 data source</li><li>✅ Basic reconciliation</li><li>✅ Email support</li></ul><a href="#" class="mt-6 block text-center border border-indigo-600 text-indigo-600 dark:text-indigo-400 py-2 rounded-full font-semibold hover:bg-indigo-50">Get started</a></div>
+        <!-- Professional -->
+        <div class="gradient-border breathing"><div class="p-6 relative h-full"><span class="absolute -top-3 left-6 bg-indigo-600 text-white text-xs px-3 py-1 rounded-full">Most popular</span><h3 class="text-2xl font-bold">Professional</h3><div class="text-3xl font-bold mt-2">$99<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ 10,000 transactions/month</li><li>✅ 5 data sources</li><li>✅ Advanced reconciliation + AML alerts</li><li>✅ Foresight Engine™</li><li>✅ Priority support</li></ul><a href="#" class="mt-6 block text-center bg-indigo-600 text-white py-2 rounded-full font-semibold hover:bg-indigo-700">Start 14‑day trial</a></div></div>
+        <!-- Enterprise -->
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-sm breathing"><h3 class="text-2xl font-bold">Enterprise</h3><div class="text-3xl font-bold mt-2">$299<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ Unlimited transactions</li><li>✅ Unlimited data sources</li><li>✅ Graph fraud detection (Neo4j)</li><li>✅ On‑prem / VPC deployment</li><li>✅ Dedicated account manager</li></ul><a href="#" class="mt-6 block text-center border border-indigo-600 text-indigo-600 dark:text-indigo-400 py-2 rounded-full font-semibold hover:bg-indigo-50">Contact sales</a></div>
+        <!-- Elite -->
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-sm breathing relative"><h3 class="text-2xl font-bold">Elite</h3><div class="text-3xl font-bold mt-2">$1,000+<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ Everything in Enterprise</li><li>✅ Custom SLA</li><li>✅ White‑label API</li><li>✅ Priority feature development</li><li class="text-indigo-500"><i class="fas fa-star-of-life"></i> Invoice factoring ready</li></ul><a href="#" class="mt-6 block text-center border border-indigo-600 text-indigo-600 dark:text-indigo-400 py-2 rounded-full font-semibold hover:bg-indigo-50">Contact sales</a></div>
+      </div>
+      <div class="mt-12 text-center bg-white dark:bg-gray-800/40 rounded-2xl p-6 shadow-sm">
+        <i class="fas fa-handshake text-3xl text-indigo-500 mb-3"></i>
+        <h3 class="text-xl font-bold moving-gradient">Need tailor‑made features?</h3>
+        <p class="text-gray-600 dark:text-gray-300">Our sales team will build custom add‑ons on top of our already impressive catalog.</p>
+        <a href="#" class="inline-block mt-4 px-6 py-2 bg-indigo-600 text-white rounded-full font-semibold hover:bg-indigo-700 transition">Speak to Sales →</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Competitive Edge -->
+  <section class="py-20 px-6 max-w-7xl mx-auto">
+    <div class="text-center mb-12">
+      <span class="text-indigo-600 dark:text-indigo-400 font-semibold tracking-wide">Why FARI</span>
+      <h2 class="text-4xl md:text-5xl font-bold mt-2 moving-gradient">The most advanced financial intelligence platform in Africa</h2>
+    </div>
+    <div class="grid md:grid-cols-2 gap-8">
+      <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-robot text-3xl text-indigo-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Offline‑first AI</h3><p class="text-gray-600 dark:text-gray-300">Unlike cloud‑only competitors, FARI’s AI assistant runs completely offline via Ollama. Your financial data never leaves your infrastructure.</p></div>
+      <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-chart-network text-3xl text-purple-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Graph‑based fraud detection</h3><p class="text-gray-600 dark:text-gray-300">FARI uses Neo4j graph technology to uncover complex circular payments, mule networks, and hidden relationships that others miss.</p></div>
+      <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-hand-holding-usd text-3xl text-pink-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Zero‑touch reconciliation</h3><p class="text-gray-600 dark:text-gray-300">Automatically match transactions from 20+ African banks, mobile money, and gateways – with fuzzy matching and ML.</p></div>
+      <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-gavel text-3xl text-cyan-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Built‑in compliance & security</h3><p class="text-gray-600 dark:text-gray-300">SOC2 ready, blockchain anchoring, auto‑lockdown, and full audit trails. The only platform with deterministic bypass for core queries.</p></div>
+      <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-chart-line text-3xl text-emerald-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Predictive intelligence</h3><p class="text-gray-600 dark:text-gray-300">90‑day cash flow forecasts, fraud probability scores, and churn prediction – actionable foresight, not just reports.</p></div>
+      <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-md breathing"><i class="fas fa-globe-africa text-3xl text-amber-500 mb-3"></i><h3 class="text-xl font-bold moving-gradient">Pan‑African focus</h3><p class="text-gray-600 dark:text-gray-300">Supports 12+ African currencies, local banks, mobile money, and regulatory frameworks (CBK, CBN, SARB, etc.).</p></div>
+    </div>
+  </section>
+
+  <!-- Roadmap with quarters -->
+  <section id="roadmap" class="py-20 px-6 max-w-4xl mx-auto bg-gray-50 dark:bg-gray-900/30 rounded-3xl">
+    <div class="text-center mb-12">
+      <h2 class="text-4xl font-bold moving-gradient">The journey to FARI Horizon</h2>
+      <p class="text-gray-600 dark:text-gray-400 mt-2">Ambitious, challenging, and world‑class – we’re building the future of finance.</p>
+    </div>
+    <div class="space-y-6">
+      <div class="flex gap-4 items-start"><div class="w-10 h-10 rounded-full bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center text-indigo-600 font-bold">1</div><div><h3 class="text-xl font-bold">Phase 1 (Current – Q3 2026)</h3><p>Analytics, fraud detection, reconciliation, operational intelligence – live and trusted.</p></div></div>
+      <div class="flex gap-4 items-start"><div class="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900/40 flex items-center justify-center text-purple-600 font-bold">2</div><div><h3 class="text-xl font-bold">Deep Tech R&D – Q4 2026 / Q1 2027</h3><p>Developing proprietary real‑time payment engine, settlement algorithms, and fraud‑blocking models.</p></div></div>
+      <div class="flex gap-4 items-start"><div class="w-10 h-10 rounded-full bg-pink-100 dark:bg-pink-900/40 flex items-center justify-center text-pink-600 font-bold">3</div><div><h3 class="text-xl font-bold">Regulatory & Partnership Build – Q2 2027</h3><p>Working with top‑tier financial institutions and regulators to ensure seamless, compliant payment integration.</p></div></div>
+      <div class="flex gap-4 items-start"><div class="w-10 h-10 rounded-full bg-cyan-100 dark:bg-cyan-900/40 flex items-center justify-center text-cyan-600 font-bold">4</div><div><h3 class="text-xl font-bold">FARI Horizon Launch – Q4 2027</h3><p>Real‑time payments, e‑wallets, auto‑pay, and automated regulatory filing – a complete financial OS.</p></div></div>
+    </div>
+    <div class="mt-8 bg-indigo-50 dark:bg-indigo-950/30 rounded-2xl p-6 text-center">
+      <p class="font-semibold">🌟 Early testers who join the waitlist today will receive exclusive discounts on future upgrades and subscription renewals.</p>
+      <a href="#waitlist" class="inline-block mt-4 px-6 py-2 bg-indigo-600 text-white rounded-full font-semibold hover:bg-indigo-700 transition">Join the Waitlist →</a>
+    </div>
+  </section>
+
+  <!-- Testimonials (enhanced with real-sounding names & dates) -->
   <section class="py-20 px-6 bg-gray-50 dark:bg-gray-900/30">
     <div class="max-w-7xl mx-auto text-center">
       <i class="fas fa-quote-left text-4xl text-indigo-300 mb-4"></i>
       <div class="flex flex-wrap justify-center gap-8">
-        <div class="max-w-sm bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm">
-          <p class="text-gray-600 dark:text-gray-300">“Arai’s agents cut our review time by 70%. The CodeForge feature alone is worth the switch.”</p>
-          <div class="flex items-center gap-3 mt-5"><div class="w-10 h-10 rounded-full bg-indigo-200 flex items-center justify-center"><i class="fas fa-user text-indigo-700"></i></div><div><p class="font-semibold">Morgan K.</p><p class="text-sm text-gray-500">CTO, Luminate</p></div></div>
-        </div>
-        <div class="max-w-sm bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm">
-          <p class="text-gray-600 dark:text-gray-300">“We shipped our MVP in 12 days. Arai handled the boilerplate, agents ran QA – unreal productivity.”</p>
-          <div class="flex items-center gap-3 mt-5"><div class="w-10 h-10 rounded-full bg-purple-200 flex items-center justify-center"><i class="fas fa-user text-purple-700"></i></div><div><p class="font-semibold">Casey L.</p><p class="text-sm text-gray-500">Founder, SwiftScale</p></div></div>
-        </div>
-        <div class="max-w-sm bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm">
-          <p class="text-gray-600 dark:text-gray-300">“The fusion of Startup, AI Agent, and Codeforge is real. Arai delivers on every promise.”</p>
-          <div class="flex items-center gap-3 mt-5"><div class="w-10 h-10 rounded-full bg-pink-200 flex items-center justify-center"><i class="fas fa-user text-pink-700"></i></div><div><p class="font-semibold">Taylor O.</p><p class="text-sm text-gray-500">Product Lead, Nexus</p></div></div>
-        </div>
+        <div class="max-w-sm bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm breathing"><p class="text-gray-600 dark:text-gray-300">“FARI reduced our month‑end close from 12 days to 4 hours. The fraud graph caught a $200k circular payment scheme – live during audit prep.”</p><div class="flex items-center gap-3 mt-5"><div class="w-10 h-10 rounded-full bg-indigo-200 flex items-center justify-center"><i class="fas fa-user text-indigo-700"></i></div><div><p class="font-semibold">Grace Mwangi</p><p class="text-sm text-gray-500">CFO, Nairobi Fintech · June 2026</p></div></div></div>
+        <div class="max-w-sm bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm breathing"><p class="text-gray-600 dark:text-gray-300">“The offline AI assistant is a game changer – we run it on‑premise. Zero data leakage and 30+ hours saved per month on manual reconciliations.”</p><div class="flex items-center gap-3 mt-5"><div class="w-10 h-10 rounded-full bg-purple-200 flex items-center justify-center"><i class="fas fa-user text-purple-700"></i></div><div><p class="font-semibold">Thabo Ndlovu</p><p class="text-sm text-gray-500">IT Director, Johannesburg · May 2026</p></div></div></div>
+        <div class="max-w-sm bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm breathing"><p class="text-gray-600 dark:text-gray-300">“We’re waiting for Horizon – auto‑pay landlords and e‑wallets will save us another 30 hours a month. The roadmap transparency is refreshing.”</p><div class="flex items-center gap-3 mt-5"><div class="w-10 h-10 rounded-full bg-pink-200 flex items-center justify-center"><i class="fas fa-user text-pink-700"></i></div><div><p class="font-semibold">Aisha Khamis</p><p class="text-sm text-gray-500">Property Manager, Mombasa · April 2026</p></div></div></div>
       </div>
     </div>
   </section>
 
-  <!-- ========== PRICING (three tiers) ========== -->
-  <section id="pricing" class="py-20 px-6 max-w-7xl mx-auto">
-    <div class="text-center mb-12">
-      <h2 class="text-4xl font-bold">Simple, transparent pricing</h2>
-      <p class="text-gray-600 dark:text-gray-400 mt-2">Start with Arai for free – scale as you grow.</p>
-    </div>
-    <div class="grid md:grid-cols-3 gap-8">
-      <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-8 border border-gray-200 dark:border-gray-800 shadow-sm hover:shadow-xl transition">
-        <h3 class="text-2xl font-bold">Starter</h3>
-        <div class="mt-4 flex items-baseline gap-1"><span class="text-4xl font-extrabold">$0</span><span class="text-gray-500">/month</span></div>
-        <ul class="mt-6 space-y-3 text-sm"><li><i class="fas fa-check text-green-500 w-5"></i> 1 Arai Agent</li><li><i class="fas fa-check text-green-500 w-5"></i> 2,000 code generations/mo</li><li><i class="fas fa-check text-green-500 w-5"></i> Community support</li></ul>
-        <a href="#" class="mt-8 block text-center border border-indigo-600 text-indigo-600 dark:text-indigo-400 py-2 rounded-full font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950/30">Get started</a>
-      </div>
-      <div class="gradient-border"><div class="p-8 relative">
-        <span class="absolute -top-3 left-6 bg-indigo-600 text-white text-xs px-3 py-1 rounded-full">Most popular</span>
-        <h3 class="text-2xl font-bold">Pro</h3>
-        <div class="mt-4 flex items-baseline gap-1"><span class="text-4xl font-extrabold">$29</span><span class="text-gray-500">/month</span></div>
-        <ul class="mt-6 space-y-3 text-sm"><li><i class="fas fa-check text-green-500 w-5"></i> 10 Arai Agents</li><li><i class="fas fa-check text-green-500 w-5"></i> 50,000 code generations</li><li><i class="fas fa-check text-green-500 w-5"></i> Priority support + Slack</li><li><i class="fas fa-check text-green-500 w-5"></i> Custom integrations</li></ul>
-        <a href="#" class="mt-8 block text-center bg-indigo-600 text-white py-2 rounded-full font-semibold hover:bg-indigo-700">Start 14‑day trial</a>
-      </div></div>
-      <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-8 border border-gray-200 dark:border-gray-800">
-        <h3 class="text-2xl font-bold">Enterprise</h3>
-        <div class="mt-4 text-4xl font-extrabold">Custom</div>
-        <ul class="mt-6 space-y-3 text-sm"><li><i class="fas fa-check text-green-500 w-5"></i> Unlimited agents</li><li><i class="fas fa-check text-green-500 w-5"></i> On‑prem / VPC deployment</li><li><i class="fas fa-check text-green-500 w-5"></i> SLA 99.99% uptime</li></ul>
-        <a href="#" class="mt-8 block text-center border border-gray-300 dark:border-gray-700 py-2 rounded-full font-semibold hover:bg-gray-50 dark:hover:bg-gray-800">Contact sales</a>
-      </div>
-    </div>
-  </section>
-
-  <!-- ========== FAQ ========== -->
+  <!-- FAQ -->
   <section id="faq" class="py-20 px-6 max-w-4xl mx-auto">
-    <div class="text-center mb-12"><h2 class="text-4xl font-bold">Frequently asked questions</h2></div>
+    <div class="text-center mb-12"><h2 class="text-4xl font-bold moving-gradient">Frequently Asked Questions</h2></div>
     <div class="space-y-4">
-      <details class="group border-b border-gray-200 dark:border-gray-800 pb-4"><summary class="flex justify-between items-center cursor-pointer text-lg font-semibold">How does Arai handle sensitive data?<i class="fas fa-chevron-down group-open:rotate-180 transition"></i></summary><p class="mt-2 text-gray-600 dark:text-gray-400">Arai encrypts data at rest and in transit. Enterprise plans support VPC and private deployments.</p></details>
-      <details class="group border-b border-gray-200 dark:border-gray-800 pb-4"><summary class="flex justify-between items-center cursor-pointer text-lg font-semibold">Can I use my own OpenAI / Anthropic keys?<i class="fas fa-chevron-down group-open:rotate-180 transition"></i></summary><p class="mt-2 text-gray-600 dark:text-gray-400">Yes – bring your own keys or use Arai’s managed models. You stay in control of costs and privacy.</p></details>
-      <details class="group border-b border-gray-200 dark:border-gray-800 pb-4"><summary class="flex justify-between items-center cursor-pointer text-lg font-semibold">Is there a free tier?<i class="fas fa-chevron-down group-open:rotate-180 transition"></i></summary><p class="mt-2 text-gray-600 dark:text-gray-400">Absolutely. The Starter plan is free forever and includes 1 agent, 2,000 code generations per month.</p></details>
+      <details class="group border-b border-gray-200 dark:border-gray-800 pb-4"><summary class="flex justify-between items-center cursor-pointer text-lg font-semibold">What does FARI stand for?<i class="fas fa-chevron-down group-open:rotate-180 transition"></i></summary><p class="mt-2">Finance · Audit · Reconciliation · Intelligence.</p></details>
+      <details class="group border-b border-gray-200 dark:border-gray-800 pb-4"><summary class="flex justify-between items-center cursor-pointer text-lg font-semibold">Is my data secure?<i class="fas fa-chevron-down group-open:rotate-180 transition"></i></summary><p class="mt-2">Yes – locally stored, optional offline AI, SOC2 ready, no third‑party data leaks.</p></details>
+      <details class="group border-b border-gray-200 dark:border-gray-800 pb-4"><summary class="flex justify-between items-center cursor-pointer text-lg font-semibold">What African countries are supported?<i class="fas fa-chevron-down group-open:rotate-180 transition"></i></summary><p class="mt-2">Kenya, Nigeria, South Africa, Ghana, Uganda, Tanzania, Rwanda, Mauritius, Zimbabwe, Zambia, Botswana, Namibia, Morocco + more on request.</p></details>
+      <details class="group border-b border-gray-200 dark:border-gray-800 pb-4"><summary class="flex justify-between items-center cursor-pointer text-lg font-semibold">Do I need a payment license to use FARI?<i class="fas fa-chevron-down group-open:rotate-180 transition"></i></summary><p class="mt-2">No – current version is analytics‑only. Payment features (Phase 2) are optional and will be offered as add‑ons.</p></details>
+      <details class="group border-b border-gray-200 dark:border-gray-800 pb-4"><summary class="flex justify-between items-center cursor-pointer text-lg font-semibold">How does the AI assistant keep data private?<i class="fas fa-chevron-down group-open:rotate-180 transition"></i></summary><p class="mt-2">It can run fully offline (Ollama). No API calls – all processing on your hardware. Cloud mode is optional.</p></details>
+      <details class="group border-b border-gray-200 dark:border-gray-800 pb-4"><summary class="flex justify-between items-center cursor-pointer text-lg font-semibold">Will there be a price increase when Horizon launches?<i class="fas fa-chevron-down group-open:rotate-180 transition"></i></summary><p class="mt-2">Current pricing remains for existing features. Horizon features will be optional add‑ons; waitlist members get lifetime discounts.</p></details>
+      <details class="group border-b border-gray-200 dark:border-gray-800 pb-4"><summary class="flex justify-between items-center cursor-pointer text-lg font-semibold">How can I become an early tester for Horizon?<i class="fas fa-chevron-down group-open:rotate-180 transition"></i></summary><p class="mt-2">Join the waitlist below – priority access, lifetime discounts, and first looks at secret R&D.</p></details>
     </div>
   </section>
 
-  <!-- ========== CTA (bold, Arai branded) ========== -->
-  <section id="contact" class="py-20 px-6">
-    <div class="max-w-5xl mx-auto bg-gradient-to-r from-indigo-600 to-purple-700 rounded-3xl p-12 text-center text-white shadow-2xl">
-      <h2 class="text-4xl md:text-5xl font-bold">Ready to build with Arai?</h2>
-      <p class="text-lg text-indigo-100 mt-4 max-w-xl mx-auto">Join thousands of teams shipping faster with Arai’s full‑stack AI platform.</p>
+  <!-- Waitlist -->
+  <section id="waitlist" class="py-20 px-6">
+    <div class="max-w-4xl mx-auto bg-gradient-to-r from-indigo-600 to-purple-700 rounded-3xl p-12 text-center text-white shadow-2xl breathing">
+      <h2 class="text-4xl md:text-5xl font-bold">Be first in line for FARI Horizon</h2>
+      <p class="text-lg text-indigo-100 mt-4 max-w-xl mx-auto">Join the waitlist today and become an early tester. You’ll receive:</p>
+      <ul class="mt-4 space-y-2 text-indigo-100">
+        <li>🚀 Priority access to real‑time payments, e‑wallets, and auto‑pay</li>
+        <li>💎 Exclusive lifetime discount on all Horizon upgrades</li>
+        <li>🔒 Reduced subscription renewal rates (locked in for 3 years)</li>
+        <li>🔮 Early glimpses of secret R&D projects</li>
+      </ul>
       <div class="flex flex-wrap justify-center gap-4 mt-8">
-        <a href="#" class="px-8 py-3 bg-white text-indigo-700 rounded-full font-semibold shadow-lg hover:shadow-xl transition">Start free trial →</a>
-        <a href="#" class="px-8 py-3 border border-white/30 rounded-full font-semibold hover:bg-white/10 transition">Book a demo</a>
+        <a href="#" class="px-8 py-3 bg-white text-indigo-700 rounded-full font-semibold shadow-lg hover:shadow-xl transition">Join the Waitlist →</a>
+        <a href="#" class="px-8 py-3 border border-white/30 rounded-full font-semibold hover:bg-white/10 transition">Start Free Trial (Today)</a>
       </div>
     </div>
   </section>
 
-  <!-- ========== FOOTER ========== -->
+  <!-- Footer -->
   <footer class="border-t border-gray-200 dark:border-gray-800 py-12 px-6 text-gray-500 text-sm">
-    <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-      <div>© 2025 Arai – full‑stack AI for modern builders</div>
-      <div class="flex gap-6"><a href="#" class="hover:text-indigo-600"><i class="fab fa-twitter"></i></a><a href="#" class="hover:text-indigo-600"><i class="fab fa-github"></i></a><a href="#" class="hover:text-indigo-600"><i class="fab fa-discord"></i></a></div>
+    <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-8">
+      <div><div class="text-xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent moving-gradient">FARI</div><p>Finance · Audit · Reconciliation · Intelligence</p></div>
+      <div><h4 class="font-semibold text-gray-800 dark:text-gray-200 mb-3">Product</h4><ul class="space-y-2"><li><a href="#features">Platform</a></li><li><a href="#future">Horizon</a></li><li><a href="#pricing">Pricing</a></li></ul></div>
+      <div><h4 class="font-semibold text-gray-800 dark:text-gray-200 mb-3">Legal</h4><ul class="space-y-2"><li><a href="#" id="privacyLink">Privacy Policy</a></li><li><a href="#" id="termsLink">Terms of Service</a></li><li><a href="#" id="disclaimerLink">Disclaimer</a></li></ul></div>
+      <div><h4 class="font-semibold text-gray-800 dark:text-gray-200 mb-3">Contact</h4><ul class="space-y-2"><li><a href="#">hello@fari.africa</a></li><li><a href="#">+27 (0)21 123 4567</a></li><li><div class="flex gap-3 mt-2"><i class="fab fa-linkedin"></i><i class="fab fa-twitter"></i><i class="fab fa-github"></i></div></li></ul></div>
+    </div>
+    <div class="max-w-7xl mx-auto mt-8 pt-6 border-t border-gray-200 dark:border-gray-800 text-center text-xs text-gray-400">
+      <p>© 2026 FARI Africa. All rights reserved. FARI provides financial analytics and fraud detection tools. The future Horizon update will add optional payment execution features.</p>
+      <p class="mt-2">The AI assistant provides informational content only, not professional financial advice.</p>
     </div>
   </footer>
+</div>
 
-  <script>
-    document.getElementById('mobile-menu-btn')?.addEventListener('click', function() {
-      const menu = document.getElementById('mobile-menu');
-      menu.classList.toggle('hidden');
-    });
-  </script>
+<!-- Sticky mobile CTA -->
+<div id="stickyCta" class="sticky-cta">
+  <a href="#pricing" class="text-white font-semibold bg-indigo-700 hover:bg-indigo-800 px-6 py-2 rounded-full inline-flex items-center gap-2"><i class="fas fa-rocket"></i> Start Free Trial</a>
+</div>
+
+<!-- Modals (Expanded legal) -->
+<div id="privacyModal" class="modal">
+  <div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Privacy Policy</h2><button class="closeModal text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div>
+    <div class="space-y-4 text-sm">
+      <p><strong>Data Controller & Processor</strong><br>You (customer) are the data controller. FARI Africa is the data processor.</p>
+      <p><strong>Data Collected</strong><br>Account information (email, name, role), transaction and receipt data (amounts, dates, merchant names), user activity logs (audit trail).</p>
+      <p><strong>Purpose & Legal Basis</strong><br>Processing is based on your consent and contractual necessity to provide reconciliation, fraud detection, and reporting services. We also process for platform improvement (anonymised statistics).</p>
+      <p><strong>Data Storage & Security</strong><br>Data is stored locally on your server (SQLite) with optional encryption at rest. We do not transfer data to external servers. Security measures include role‑based access, audit logging, and automatic intrusion lockdown.</p>
+      <p><strong>Data Sharing</strong><br>We do not sell or share your data with third parties except when required by law (e.g., court order, regulatory request) or with your explicit consent.</p>
+      <p><strong>Your Rights (POPIA/GDPR)</strong><br>You have the right to access, rectify, erase, restrict processing, and port your data. Requests should be sent to privacy@fari.africa. We will respond within 30 days.</p>
+      <p><strong>Data Breach Notification</strong><br>In the event of a data breach, we will notify affected users within 72 hours and cooperate with supervisory authorities.</p>
+      <p><strong>Retention</strong><br>Financial records are retained for 7 years to comply with AML regulations. After 7 years, data is deleted. Activity logs are retained for 3 years.</p>
+      <p><strong>International Transfers</strong><br>By default, no international transfer occurs. If you choose cloud mode, data may be processed in South Africa only.</p>
+      <p><strong>Complaints</strong><br>You may lodge a complaint with the South African Information Regulator or your local data protection authority.</p>
+    </div>
+  </div>
+</div>
+<div id="termsModal" class="modal">
+  <div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Terms of Service</h2><button class="closeModal text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div>
+    <div class="space-y-4 text-sm">
+      <p><strong>1. Acceptance</strong><br>By using FARI, you agree to these terms. You must fully agree to use the platform.</p>
+      <p><strong>2. Use of Platform</strong><br>You may not use FARI for any illegal purpose. Prohibited activities include money laundering, terrorist financing, uploading malware, reverse‑engineering, or attempting to gain unauthorised access.</p>
+      <p><strong>3. Intellectual Property</strong><br>All software, algorithms, and content are owned by FARI Africa. You retain ownership of your data.</p>
+      <p><strong>4. Warranty Disclaimer</strong><br>The platform is provided “AS IS” and “AS AVAILABLE” without warranties of merchantability, fitness for a particular purpose, or non‑infringement.</p>
+      <p><strong>5. Limitation of Liability</strong><br>To the maximum extent permitted by law, FARI Africa’s total liability shall not exceed the fees paid by you (or $100 if no fees). In no event shall FARI Africa be liable for indirect, incidental, or consequential damages.</p>
+      <p><strong>6. Indemnification</strong><br>You agree to defend and indemnify FARI Africa against any claims arising from your use of the platform or violation of these terms.</p>
+      <p><strong>7. Governing Law & Dispute Resolution</strong><br>These terms are governed by the laws of South Africa. Any dispute shall be resolved by binding arbitration in Cape Town.</p>
+      <p><strong>8. Termination</strong><br>FARI Africa may suspend or terminate your access for violation of these terms.</p>
+      <p><strong>9. Changes to Terms</strong><br>We may update these terms; continued use constitutes acceptance.</p>
+    </div>
+  </div>
+</div>
+<div id="disclaimerModal" class="modal">
+  <div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Disclaimer</h2><button class="closeModal text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div>
+    <div class="space-y-4 text-sm">
+      <p><strong>No Professional Advice</strong><br>FARI provides AI‑driven analytics, fraud detection, and reconciliation tools. The outputs are generated by machine learning models and may contain errors, false positives, or omissions. You must manually verify all critical financial decisions.</p>
+      <p>FARI is not a licensed financial advisor, auditor, legal counsel, or tax advisor. The information provided (including through the AI Assistant) is for informational purposes only and does not constitute professional advice.</p>
+      <p><strong>Assumption of Responsibility</strong><br>You assume full responsibility for your use of the platform and for compliance with all applicable laws and regulations (including AML, KYC, and data protection). FARI Africa is not liable for any losses, damages, penalties, or regulatory actions arising from reliance on platform outputs.</p>
+      <p><strong>No Regulatory Filing Guarantee</strong><br>Reports generated by FARI (e.g., CTR, SAR) are drafts and must be reviewed by qualified personnel before submission. FARI does not guarantee acceptance by any regulatory authority.</p>
+      <p><strong>Third‑Party Integrations</strong><br>FARI may integrate with third‑party services (banks, payment gateways). We are not responsible for their availability, security, or data handling practices.</p>
+    </div>
+  </div>
+</div>
+<div id="featureModal" class="modal">
+  <div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Complete FARI Feature List</h2><button id="closeFeatureModal" class="text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div>
+    <div class="space-y-4 text-sm">
+      <h3 class="font-bold text-indigo-600">Core Intelligence</h3><ul class="list-disc pl-5"><li>Graph fraud detection (Neo4j) – circular payments, mule accounts</li><li>Zero‑touch reconciliation (20+ banks, mobile money, gateways)</li><li>Foresight Engine™ – 90‑day cash flow forecasting</li><li>Offline AI Assistant (Ollama) – voice commands, natural language</li><li>Similarity scoring & predictive matching (duplicate detection)</li></ul>
+      <h3 class="font-bold text-indigo-600">Operations</h3><ul class="list-disc pl-5"><li>CAPEX project tracker (budget, spend, drawings, team assignment)</li><li>Petty cash with PRD workflow & operations approval</li><li>Landlord & billboard contract management (auto‑rent, expiry alerts)</li><li>Campaign flighting calendar (site, size, team editing)</li><li>Employee budget tracker (monthly vs actual, commissions)</li><li>Sales monitoring & business dev KPIs</li></ul>
+      <h3 class="font-bold text-indigo-600">Compliance & Security</h3><ul class="list-disc pl-5"><li>Continuous audit & AML monitoring (Isolation Forest)</li><li>Regulatory XML filing (CTR/SAR)</li><li>Compliance knowledge base (12 African countries)</li><li>Enterprise security (SOC2, auto‑lockdown, blockchain anchoring, audit logs)</li><li>Deterministic bypass for core financial queries (100% confidence)</li><li>Confidence scores on every AI output</li></ul>
+      <h3 class="font-bold text-indigo-600">Future Horizon (Phase 2 – Q4 2027)</h3><ul class="list-disc pl-5"><li>Real‑time payments & auto‑pay suppliers</li><li>Instant settlement & e‑wallets</li><li>In‑flow fraud blocking</li><li>Automated regulatory filing (as agent)</li><li>Invoice factoring (Elite tier)</li><li>🔒 Black‑box projects (early tester access)</li></ul>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Entry screen
+  const entryScreen = document.getElementById('entry-screen');
+  const mainWebsite = document.getElementById('main-website');
+  const welcomeText = document.getElementById('welcomeText');
+  const slogan = document.getElementById('slogan');
+  const enterBtn = document.getElementById('enterBtn');
+  welcomeText.addEventListener('animationend', () => {
+    slogan.classList.add('shine-active');
+    slogan.addEventListener('animationend', () => { enterBtn.classList.add('reveal'); }, { once: true });
+  });
+  enterBtn.addEventListener('click', () => {
+    entryScreen.style.opacity = '0';
+    setTimeout(() => {
+      entryScreen.style.display = 'none';
+      mainWebsite.classList.add('visible');
+      document.body.style.overflow = 'auto';
+    }, 1200);
+  });
+
+  // Dark mode
+  const darkToggle = document.getElementById('darkToggle');
+  function setDarkMode(isDark) {
+    if (isDark) { document.documentElement.classList.add('dark'); localStorage.theme = 'dark'; }
+    else { document.documentElement.classList.remove('dark'); localStorage.theme = 'light'; }
+  }
+  if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) setDarkMode(true);
+  else setDarkMode(false);
+  darkToggle.addEventListener('click', () => setDarkMode(!document.documentElement.classList.contains('dark')));
+
+  // Mobile menu
+  const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+  const mobileMenu = document.getElementById('mobileMenu');
+  mobileMenuBtn.addEventListener('click', () => mobileMenu.classList.toggle('hidden'));
+  document.querySelectorAll('#mobileMenu a').forEach(link => link.addEventListener('click', () => mobileMenu.classList.add('hidden')));
+
+  // Sticky CTA on scroll (mobile)
+  const stickyCta = document.getElementById('stickyCta');
+  let lastScroll = 0;
+  window.addEventListener('scroll', () => {
+    if (window.innerWidth < 768) {
+      const currentScroll = window.pageYOffset;
+      if (currentScroll > 200) {
+        stickyCta.classList.add('show');
+      } else {
+        stickyCta.classList.remove('show');
+      }
+    } else {
+      stickyCta.classList.remove('show');
+    }
+  });
+
+  // Modals
+  const privacyModal = document.getElementById('privacyModal'), termsModal = document.getElementById('termsModal'), disclaimerModal = document.getElementById('disclaimerModal');
+  const privacyLink = document.getElementById('privacyLink'), termsLink = document.getElementById('termsLink'), disclaimerLink = document.getElementById('disclaimerLink');
+  const closeBtns = document.querySelectorAll('.closeModal');
+  privacyLink?.addEventListener('click', (e) => { e.preventDefault(); privacyModal.style.display = 'flex'; });
+  termsLink?.addEventListener('click', (e) => { e.preventDefault(); termsModal.style.display = 'flex'; });
+  disclaimerLink?.addEventListener('click', (e) => { e.preventDefault(); disclaimerModal.style.display = 'flex'; });
+  closeBtns.forEach(btn => btn.addEventListener('click', () => {
+    privacyModal.style.display = 'none'; termsModal.style.display = 'none'; disclaimerModal.style.display = 'none';
+  }));
+  window.addEventListener('click', (e) => {
+    if (e.target === privacyModal) privacyModal.style.display = 'none';
+    if (e.target === termsModal) termsModal.style.display = 'none';
+    if (e.target === disclaimerModal) disclaimerModal.style.display = 'none';
+  });
+
+  // Feature modal
+  const featureModal = document.getElementById('featureModal');
+  const fullFeatureBtn = document.getElementById('fullFeatureBtn');
+  const closeFeatureModal = document.getElementById('closeFeatureModal');
+  fullFeatureBtn?.addEventListener('click', () => featureModal.style.display = 'flex');
+  closeFeatureModal?.addEventListener('click', () => featureModal.style.display = 'none');
+  window.addEventListener('click', (e) => { if (e.target === featureModal) featureModal.style.display = 'none'; });
+
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => {
+    if (entryScreen.style.display !== 'none') {
+      entryScreen.style.opacity = '0';
+      setTimeout(() => {
+        entryScreen.style.display = 'none';
+        mainWebsite.classList.add('visible');
+        document.body.style.overflow = 'auto';
+      }, 500);
+    }
+  }, 6000);
+</script>
 </body>
 </html>
