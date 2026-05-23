@@ -12,13 +12,13 @@ networkx>=3.0
 # PDF & document handling
 pdfplumber>=0.10.0
 openpyxl>=3.1.0
-pypdf2>=3.0.0   # fallback for some PDF ops
-pillow>=10.0.0   # image handling
+pypdf2>=3.0.0
+pillow>=10.0.0
 
 # AI / NLP
 openai>=1.0.0
-sentence-transformers>=2.2.0   # for local RAG (embedding_utils)
-groq>=0.4.0                     # optional LLM fallback
+sentence-transformers>=2.2.0
+groq>=0.4.0
 
 # Graph database
 neo4j>=5.14.0
@@ -31,7 +31,6 @@ uvicorn>=0.23.0
 feedparser>=6.0.0
 beautifulsoup4>=4.12.0
 requests>=2.31.0
-smtplib (built-in)   # no pip needed
 
 # Calendar UI
 streamlit-calendar>=0.1.0
@@ -39,11 +38,10 @@ streamlit-calendar>=0.1.0
 # Security & 2FA
 pyotp>=2.9.0
 qrcode>=7.4.0
-cryptography>=41.0.0   # for some QR code backends
+cryptography>=41.0.0
 
 # Excel & CSV handling
 xlrd>=2.0.0
-openpyxl (already above)
 
 # PDF text extraction (alternative)
 pypdf>=3.0.0
@@ -56,11 +54,9 @@ pyttsx3>=2.90
 clamd>=1.0.2
 
 # Utilities
-python-dotenv>=1.0.0   # for environment variables
+python-dotenv>=1.0.0
 packaging>=23.0
 
 # For OCR (optional)
-pytesseract>=0.3.10   # if you use Tesseract directly
-opencv-python>=4.8.0  # for face matching (optional)
-
-# For local LLM (Ollama) – no Python package needed, but you may want to interact via requests (already included)
+pytesseract>=0.3.10
+opencv-python>=4.8.0
