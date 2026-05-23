@@ -713,7 +713,7 @@ def get_db():
 def current_org_id():
     return st.session_state.user.get('org_id') if st.session_state.user else None
 
-# ==================== HELPER FUNCTIONS (keep all your existing ones) ====================
+# ==================== HELPER FUNCTIONS (unchanged) ====================
 def sanitise(text):
     if text is None: return ""
     return html.escape(str(text))
@@ -761,7 +761,7 @@ def log_audit(action, details):
 def has_permission(p):
     return p in USER_ROLES.get(st.session_state.user_role, {}).get('permissions', [])
 
-# ==================== STATIC DATA ====================
+# ==================== STATIC DATA (unchanged) ====================
 AFRICAN_CURRENCIES = {'KES':{'symbol':'KSh','rate':0.0076}, 'NGN':{'symbol':'₦','rate':0.00066}, 'ZAR':{'symbol':'R','rate':0.053}, 'GHS':{'symbol':'₵','rate':0.083}, 'UGX':{'symbol':'USh','rate':0.00027}, 'TZS':{'symbol':'TSh','rate':0.00039}, 'RWF':{'symbol':'FRw','rate':0.00093}, 'XOF':{'symbol':'CFA','rate':0.0016}, 'XAF':{'symbol':'FCFA','rate':0.0016}, 'EGP':{'symbol':'E£','rate':0.020}, 'MAD':{'symbol':'DH','rate':0.099}}
 ALL_CURRENCIES = {**AFRICAN_CURRENCIES, 'USD':{'symbol':'$','rate':1}, 'EUR':{'symbol':'€','rate':1.09}, 'GBP':{'symbol':'£','rate':1.27}}
 MOBILE_MONEY_PROVIDERS = {'mpesa':{'name':'M-Pesa','currency':'KES','icon':'📱'}, 'mtn_momo':{'name':'MTN MoMo','currency':'UGX','icon':'📱'}, 'airtel_money':{'name':'Airtel Money','currency':'UGX','icon':'📱'}, 'orange_money':{'name':'Orange Money','currency':'XOF','icon':'📱'}, 'wave':{'name':'Wave','currency':'XOF','icon':'🌊'}}
@@ -3710,7 +3710,9 @@ def main():
             st.rerun()
     st.session_state.last_activity = datetime.now()
     
-    apply_luxury_theme()
+    # Custom CSS is already applied at the top, so we don't need apply_luxury_theme()
+    # apply_luxury_theme() was removed to avoid NameError
+    
     security_middleware()
     
     components.html("""
