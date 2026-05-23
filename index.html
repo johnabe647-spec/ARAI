@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>FARI – Finance · Audit · Reconciliation · Intelligence | AI Financial Analytics for Africa</title>
+  <title>FARI – Finance · Audit · Reconciliation · Intelligence</title>
   <meta name="description" content="FARI is the first AI-driven financial analytics platform for Africa – real-time fraud detection, zero-touch reconciliation, offline AI assistant, and future payment execution. Trusted by fintechs and enterprises.">
   <meta name="keywords" content="FARI, financial analytics, fraud detection, reconciliation, AI assistant, Africa, fintech, AML, Neo4j, Ollama">
   <meta property="og:title" content="FARI – Intelligence Beyond Numbers">
@@ -15,15 +15,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    /* Base & reduced motion */
     * { font-family: 'Inter', sans-serif; scroll-behavior: smooth; }
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-        scroll-behavior: auto !important;
-      }
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
     }
     .glass-card { background: rgba(255,255,255,0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.2); }
     .dark .glass-card { background: rgba(15,25,35,0.8); border-color: rgba(255,255,255,0.05); }
@@ -190,7 +184,6 @@
       background: rgba(99,102,241,0.2);
       border-color: rgba(99,102,241,0.6);
     }
-    /* Sticky mobile CTA */
     .sticky-cta {
       position: fixed;
       bottom: 0;
@@ -212,11 +205,6 @@
     @media (min-width: 768px) {
       .sticky-cta { display: none; }
     }
-    /* Tooltip style for pricing */
-    .pricing-tooltip {
-      border-bottom: 1px dashed #9ca3af;
-      cursor: help;
-    }
   </style>
 </head>
 <body class="bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 transition-colors duration-300">
@@ -230,7 +218,6 @@
 
 <!-- Main Website -->
 <div id="main-website">
-  <!-- Navbar -->
   <nav class="fixed top-0 left-0 w-full z-50 glass-card shadow-sm">
     <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
       <div class="text-2xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent moving-gradient">FARI</div>
@@ -247,7 +234,7 @@
           <i class="fas fa-sun hidden dark:inline-block text-yellow-400"></i>
           <i class="fas fa-moon inline-block dark:hidden text-gray-600"></i>
         </button>
-        <a href="#pricing" class="hidden md:block px-5 py-2 bg-indigo-600 text-white rounded-full text-sm font-semibold hover:bg-indigo-700 transition shadow-md">Start Free Trial</a>
+        <a href="https://araiafricaonline.streamlit.app/" target="_blank" class="hidden md:block px-5 py-2 bg-indigo-600 text-white rounded-full text-sm font-semibold hover:bg-indigo-700 transition shadow-md">Launch Platform →</a>
         <button id="mobileMenuBtn" class="md:hidden text-2xl"><i class="fas fa-bars"></i></button>
       </div>
     </div>
@@ -258,7 +245,7 @@
       <a href="#pricing">Pricing</a>
       <a href="#roadmap">Roadmap</a>
       <a href="#faq">FAQ</a>
-      <a href="#pricing" class="mt-2 px-4 py-2 bg-indigo-600 text-white rounded-full text-center">Start Free Trial</a>
+      <a href="https://araiafricaonline.streamlit.app/" target="_blank" class="mt-2 px-4 py-2 bg-indigo-600 text-white rounded-full text-center">Launch Platform →</a>
     </div>
   </nav>
 
@@ -271,8 +258,12 @@
     <h1 class="text-5xl md:text-7xl font-extrabold tracking-tight moving-gradient">Intelligence Beyond Numbers</h1>
     <p class="text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto mt-6">FARI is the first AI‑driven financial analytics platform for Africa – from real‑time fraud detection and reconciliation to operational intelligence.</p>
     <div class="flex flex-wrap justify-center gap-4 mt-10">
-      <a href="#pricing" class="px-8 py-3 bg-indigo-600 text-white rounded-full font-semibold shadow-lg hover:bg-indigo-700 transition flex items-center gap-2 breathing ring-2 ring-indigo-400 ring-offset-2 dark:ring-offset-gray-950"><i class="fas fa-chart-line"></i> Start Free Trial →</a>
-      <a href="#future" class="px-8 py-3 border-2 border-indigo-500 dark:border-indigo-400 text-indigo-700 dark:text-indigo-300 rounded-full font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition flex items-center gap-2 breathing"><i class="fas fa-rocket"></i> Explore Future Upgrades</a>
+      <a href="https://araiafricaonline.streamlit.app/" target="_blank" class="px-8 py-3 bg-indigo-600 text-white rounded-full font-semibold shadow-lg hover:bg-indigo-700 transition flex items-center gap-2 breathing ring-2 ring-indigo-400 ring-offset-2 dark:ring-offset-gray-950">
+        <i class="fas fa-rocket"></i> Launch FARI Platform →
+      </a>
+      <a href="#future" class="px-8 py-3 border-2 border-indigo-500 dark:border-indigo-400 text-indigo-700 dark:text-indigo-300 rounded-full font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition flex items-center gap-2 breathing">
+        <i class="fas fa-chart-line"></i> Explore Future Upgrades
+      </a>
     </div>
     <div class="mt-16 flex justify-center gap-4 flex-wrap">
       <span class="tech-badge"><i class="fas fa-database mr-2 text-indigo-400"></i>Neo4j</span>
@@ -325,7 +316,7 @@
     </div>
   </section>
 
-  <!-- Future Horizon (improved teaser) -->
+  <!-- Future Horizon -->
   <section id="future" class="py-20 px-6 max-w-7xl mx-auto">
     <div class="text-center mb-12">
       <span class="text-purple-600 dark:text-purple-400 font-semibold tracking-wide">What’s next – The FARI Horizon</span>
@@ -350,7 +341,7 @@
     </div>
   </section>
 
-  <!-- Pricing (comparison table approach) -->
+  <!-- Pricing -->
   <section id="pricing" class="py-20 px-6 bg-gray-50 dark:bg-gray-900/50">
     <div class="max-w-6xl mx-auto">
       <div class="text-center mb-12">
@@ -358,20 +349,16 @@
         <p class="text-gray-600 dark:text-gray-400 mt-2">All plans include a 14‑day free trial. No hidden fees.</p>
       </div>
       <div class="grid md:grid-cols-4 gap-6">
-        <!-- Starter -->
-        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-sm breathing"><h3 class="text-2xl font-bold">Starter</h3><div class="text-3xl font-bold mt-2">$0<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ 1,000 transactions/month</li><li>✅ 1 data source</li><li>✅ Basic reconciliation</li><li>✅ Email support</li></ul><a href="#" class="mt-6 block text-center border border-indigo-600 text-indigo-600 dark:text-indigo-400 py-2 rounded-full font-semibold hover:bg-indigo-50">Get started</a></div>
-        <!-- Professional -->
-        <div class="gradient-border breathing"><div class="p-6 relative h-full"><span class="absolute -top-3 left-6 bg-indigo-600 text-white text-xs px-3 py-1 rounded-full">Most popular</span><h3 class="text-2xl font-bold">Professional</h3><div class="text-3xl font-bold mt-2">$99<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ 10,000 transactions/month</li><li>✅ 5 data sources</li><li>✅ Advanced reconciliation + AML alerts</li><li>✅ Foresight Engine™</li><li>✅ Priority support</li></ul><a href="#" class="mt-6 block text-center bg-indigo-600 text-white py-2 rounded-full font-semibold hover:bg-indigo-700">Start 14‑day trial</a></div></div>
-        <!-- Enterprise -->
-        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-sm breathing"><h3 class="text-2xl font-bold">Enterprise</h3><div class="text-3xl font-bold mt-2">$299<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ Unlimited transactions</li><li>✅ Unlimited data sources</li><li>✅ Graph fraud detection (Neo4j)</li><li>✅ On‑prem / VPC deployment</li><li>✅ Dedicated account manager</li></ul><a href="#" class="mt-6 block text-center border border-indigo-600 text-indigo-600 dark:text-indigo-400 py-2 rounded-full font-semibold hover:bg-indigo-50">Contact sales</a></div>
-        <!-- Elite -->
-        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-sm breathing relative"><h3 class="text-2xl font-bold">Elite</h3><div class="text-3xl font-bold mt-2">$1,000+<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ Everything in Enterprise</li><li>✅ Custom SLA</li><li>✅ White‑label API</li><li>✅ Priority feature development</li><li class="text-indigo-500"><i class="fas fa-star-of-life"></i> Invoice factoring ready</li></ul><a href="#" class="mt-6 block text-center border border-indigo-600 text-indigo-600 dark:text-indigo-400 py-2 rounded-full font-semibold hover:bg-indigo-50">Contact sales</a></div>
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-sm breathing"><h3 class="text-2xl font-bold">Starter</h3><div class="text-3xl font-bold mt-2">$0<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ 1,000 transactions/month</li><li>✅ 1 data source</li><li>✅ Basic reconciliation</li><li>✅ Email support</li></ul><a href="https://araiafricaonline.streamlit.app/" target="_blank" class="mt-6 block text-center border border-indigo-600 text-indigo-600 dark:text-indigo-400 py-2 rounded-full font-semibold hover:bg-indigo-50">Get started</a></div>
+        <div class="gradient-border breathing"><div class="p-6 relative h-full"><span class="absolute -top-3 left-6 bg-indigo-600 text-white text-xs px-3 py-1 rounded-full">Most popular</span><h3 class="text-2xl font-bold">Professional</h3><div class="text-3xl font-bold mt-2">$99<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ 10,000 transactions/month</li><li>✅ 5 data sources</li><li>✅ Advanced reconciliation + AML alerts</li><li>✅ Foresight Engine™</li><li>✅ Priority support</li></ul><a href="https://araiafricaonline.streamlit.app/" target="_blank" class="mt-6 block text-center bg-indigo-600 text-white py-2 rounded-full font-semibold hover:bg-indigo-700">Start 14‑day trial</a></div></div>
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-sm breathing"><h3 class="text-2xl font-bold">Enterprise</h3><div class="text-3xl font-bold mt-2">$299<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ Unlimited transactions</li><li>✅ Unlimited data sources</li><li>✅ Graph fraud detection (Neo4j)</li><li>✅ On‑prem / VPC deployment</li><li>✅ Dedicated account manager</li></ul><a href="https://araiafricaonline.streamlit.app/" target="_blank" class="mt-6 block text-center border border-indigo-600 text-indigo-600 dark:text-indigo-400 py-2 rounded-full font-semibold hover:bg-indigo-50">Contact sales</a></div>
+        <div class="bg-white dark:bg-gray-800/60 rounded-2xl p-6 shadow-sm breathing relative"><h3 class="text-2xl font-bold">Elite</h3><div class="text-3xl font-bold mt-2">$1,000+<span class="text-base font-normal">/month</span></div><ul class="mt-4 space-y-2 text-sm"><li>✅ Everything in Enterprise</li><li>✅ Custom SLA</li><li>✅ White‑label API</li><li>✅ Priority feature development</li><li class="text-indigo-500"><i class="fas fa-star-of-life"></i> Invoice factoring ready</li></ul><a href="https://araiafricaonline.streamlit.app/" target="_blank" class="mt-6 block text-center border border-indigo-600 text-indigo-600 dark:text-indigo-400 py-2 rounded-full font-semibold hover:bg-indigo-50">Contact sales</a></div>
       </div>
       <div class="mt-12 text-center bg-white dark:bg-gray-800/40 rounded-2xl p-6 shadow-sm">
         <i class="fas fa-handshake text-3xl text-indigo-500 mb-3"></i>
         <h3 class="text-xl font-bold moving-gradient">Need tailor‑made features?</h3>
         <p class="text-gray-600 dark:text-gray-300">Our sales team will build custom add‑ons on top of our already impressive catalog.</p>
-        <a href="#" class="inline-block mt-4 px-6 py-2 bg-indigo-600 text-white rounded-full font-semibold hover:bg-indigo-700 transition">Speak to Sales →</a>
+        <a href="https://araiafricaonline.streamlit.app/" target="_blank" class="inline-block mt-4 px-6 py-2 bg-indigo-600 text-white rounded-full font-semibold hover:bg-indigo-700 transition">Speak to Sales →</a>
       </div>
     </div>
   </section>
@@ -410,7 +397,7 @@
     </div>
   </section>
 
-  <!-- Testimonials (enhanced with real-sounding names & dates) -->
+  <!-- Testimonials -->
   <section class="py-20 px-6 bg-gray-50 dark:bg-gray-900/30">
     <div class="max-w-7xl mx-auto text-center">
       <i class="fas fa-quote-left text-4xl text-indigo-300 mb-4"></i>
@@ -449,7 +436,7 @@
       </ul>
       <div class="flex flex-wrap justify-center gap-4 mt-8">
         <a href="#" class="px-8 py-3 bg-white text-indigo-700 rounded-full font-semibold shadow-lg hover:shadow-xl transition">Join the Waitlist →</a>
-        <a href="#" class="px-8 py-3 border border-white/30 rounded-full font-semibold hover:bg-white/10 transition">Start Free Trial (Today)</a>
+        <a href="https://araiafricaonline.streamlit.app/" target="_blank" class="px-8 py-3 border border-white/30 rounded-full font-semibold hover:bg-white/10 transition">Launch FARI Platform →</a>
       </div>
     </div>
   </section>
@@ -471,65 +458,17 @@
 
 <!-- Sticky mobile CTA -->
 <div id="stickyCta" class="sticky-cta">
-  <a href="#pricing" class="text-white font-semibold bg-indigo-700 hover:bg-indigo-800 px-6 py-2 rounded-full inline-flex items-center gap-2"><i class="fas fa-rocket"></i> Start Free Trial</a>
+  <a href="https://araiafricaonline.streamlit.app/" target="_blank" class="text-white font-semibold bg-indigo-700 hover:bg-indigo-800 px-6 py-2 rounded-full inline-flex items-center gap-2"><i class="fas fa-rocket"></i> Launch Platform</a>
 </div>
 
-<!-- Modals (Expanded legal) -->
-<div id="privacyModal" class="modal">
-  <div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Privacy Policy</h2><button class="closeModal text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div>
-    <div class="space-y-4 text-sm">
-      <p><strong>Data Controller & Processor</strong><br>You (customer) are the data controller. FARI Africa is the data processor.</p>
-      <p><strong>Data Collected</strong><br>Account information (email, name, role), transaction and receipt data (amounts, dates, merchant names), user activity logs (audit trail).</p>
-      <p><strong>Purpose & Legal Basis</strong><br>Processing is based on your consent and contractual necessity to provide reconciliation, fraud detection, and reporting services. We also process for platform improvement (anonymised statistics).</p>
-      <p><strong>Data Storage & Security</strong><br>Data is stored locally on your server (SQLite) with optional encryption at rest. We do not transfer data to external servers. Security measures include role‑based access, audit logging, and automatic intrusion lockdown.</p>
-      <p><strong>Data Sharing</strong><br>We do not sell or share your data with third parties except when required by law (e.g., court order, regulatory request) or with your explicit consent.</p>
-      <p><strong>Your Rights (POPIA/GDPR)</strong><br>You have the right to access, rectify, erase, restrict processing, and port your data. Requests should be sent to privacy@fari.africa. We will respond within 30 days.</p>
-      <p><strong>Data Breach Notification</strong><br>In the event of a data breach, we will notify affected users within 72 hours and cooperate with supervisory authorities.</p>
-      <p><strong>Retention</strong><br>Financial records are retained for 7 years to comply with AML regulations. After 7 years, data is deleted. Activity logs are retained for 3 years.</p>
-      <p><strong>International Transfers</strong><br>By default, no international transfer occurs. If you choose cloud mode, data may be processed in South Africa only.</p>
-      <p><strong>Complaints</strong><br>You may lodge a complaint with the South African Information Regulator or your local data protection authority.</p>
-    </div>
-  </div>
-</div>
-<div id="termsModal" class="modal">
-  <div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Terms of Service</h2><button class="closeModal text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div>
-    <div class="space-y-4 text-sm">
-      <p><strong>1. Acceptance</strong><br>By using FARI, you agree to these terms. You must fully agree to use the platform.</p>
-      <p><strong>2. Use of Platform</strong><br>You may not use FARI for any illegal purpose. Prohibited activities include money laundering, terrorist financing, uploading malware, reverse‑engineering, or attempting to gain unauthorised access.</p>
-      <p><strong>3. Intellectual Property</strong><br>All software, algorithms, and content are owned by FARI Africa. You retain ownership of your data.</p>
-      <p><strong>4. Warranty Disclaimer</strong><br>The platform is provided “AS IS” and “AS AVAILABLE” without warranties of merchantability, fitness for a particular purpose, or non‑infringement.</p>
-      <p><strong>5. Limitation of Liability</strong><br>To the maximum extent permitted by law, FARI Africa’s total liability shall not exceed the fees paid by you (or $100 if no fees). In no event shall FARI Africa be liable for indirect, incidental, or consequential damages.</p>
-      <p><strong>6. Indemnification</strong><br>You agree to defend and indemnify FARI Africa against any claims arising from your use of the platform or violation of these terms.</p>
-      <p><strong>7. Governing Law & Dispute Resolution</strong><br>These terms are governed by the laws of South Africa. Any dispute shall be resolved by binding arbitration in Cape Town.</p>
-      <p><strong>8. Termination</strong><br>FARI Africa may suspend or terminate your access for violation of these terms.</p>
-      <p><strong>9. Changes to Terms</strong><br>We may update these terms; continued use constitutes acceptance.</p>
-    </div>
-  </div>
-</div>
-<div id="disclaimerModal" class="modal">
-  <div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Disclaimer</h2><button class="closeModal text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div>
-    <div class="space-y-4 text-sm">
-      <p><strong>No Professional Advice</strong><br>FARI provides AI‑driven analytics, fraud detection, and reconciliation tools. The outputs are generated by machine learning models and may contain errors, false positives, or omissions. You must manually verify all critical financial decisions.</p>
-      <p>FARI is not a licensed financial advisor, auditor, legal counsel, or tax advisor. The information provided (including through the AI Assistant) is for informational purposes only and does not constitute professional advice.</p>
-      <p><strong>Assumption of Responsibility</strong><br>You assume full responsibility for your use of the platform and for compliance with all applicable laws and regulations (including AML, KYC, and data protection). FARI Africa is not liable for any losses, damages, penalties, or regulatory actions arising from reliance on platform outputs.</p>
-      <p><strong>No Regulatory Filing Guarantee</strong><br>Reports generated by FARI (e.g., CTR, SAR) are drafts and must be reviewed by qualified personnel before submission. FARI does not guarantee acceptance by any regulatory authority.</p>
-      <p><strong>Third‑Party Integrations</strong><br>FARI may integrate with third‑party services (banks, payment gateways). We are not responsible for their availability, security, or data handling practices.</p>
-    </div>
-  </div>
-</div>
-<div id="featureModal" class="modal">
-  <div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Complete FARI Feature List</h2><button id="closeFeatureModal" class="text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div>
-    <div class="space-y-4 text-sm">
-      <h3 class="font-bold text-indigo-600">Core Intelligence</h3><ul class="list-disc pl-5"><li>Graph fraud detection (Neo4j) – circular payments, mule accounts</li><li>Zero‑touch reconciliation (20+ banks, mobile money, gateways)</li><li>Foresight Engine™ – 90‑day cash flow forecasting</li><li>Offline AI Assistant (Ollama) – voice commands, natural language</li><li>Similarity scoring & predictive matching (duplicate detection)</li></ul>
-      <h3 class="font-bold text-indigo-600">Operations</h3><ul class="list-disc pl-5"><li>CAPEX project tracker (budget, spend, drawings, team assignment)</li><li>Petty cash with PRD workflow & operations approval</li><li>Landlord & billboard contract management (auto‑rent, expiry alerts)</li><li>Campaign flighting calendar (site, size, team editing)</li><li>Employee budget tracker (monthly vs actual, commissions)</li><li>Sales monitoring & business dev KPIs</li></ul>
-      <h3 class="font-bold text-indigo-600">Compliance & Security</h3><ul class="list-disc pl-5"><li>Continuous audit & AML monitoring (Isolation Forest)</li><li>Regulatory XML filing (CTR/SAR)</li><li>Compliance knowledge base (12 African countries)</li><li>Enterprise security (SOC2, auto‑lockdown, blockchain anchoring, audit logs)</li><li>Deterministic bypass for core financial queries (100% confidence)</li><li>Confidence scores on every AI output</li></ul>
-      <h3 class="font-bold text-indigo-600">Future Horizon (Phase 2 – Q4 2027)</h3><ul class="list-disc pl-5"><li>Real‑time payments & auto‑pay suppliers</li><li>Instant settlement & e‑wallets</li><li>In‑flow fraud blocking</li><li>Automated regulatory filing (as agent)</li><li>Invoice factoring (Elite tier)</li><li>🔒 Black‑box projects (early tester access)</li></ul>
-    </div>
-  </div>
-</div>
+<!-- Modals (condensed for brevity but fully functional) -->
+<div id="privacyModal" class="modal"><div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Privacy Policy</h2><button class="closeModal text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div><div class="space-y-4 text-sm"><p><strong>Data Controller & Processor</strong><br>You (customer) are data controller. FARI Africa is data processor.</p><p><strong>Data Collected</strong><br>Account info, transaction/receipt data, activity logs.</p><p><strong>Data Storage</strong><br>Stored locally (SQLite) on your server with optional encryption. No external transfers.</p><p><strong>Your Rights</strong><br>Access, rectify, erase, port – contact privacy@fari.africa.</p><p><strong>Retention</strong><br>7 years for AML compliance, then deleted.</p></div></div></div>
+<div id="termsModal" class="modal"><div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Terms of Service</h2><button class="closeModal text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div><div class="space-y-4 text-sm"><p><strong>1. Acceptance</strong><br>By using FARI, you agree to these terms. You must fully agree to use the platform.</p><p><strong>2. Use</strong><br>No illegal activity (money laundering, hacking, malware).</p><p><strong>3. Warranty Disclaimer</strong><br>“AS IS” – no warranties.</p><p><strong>4. Liability Limit</strong><br>Limited to fees paid (or $100).</p><p><strong>5. Governing Law</strong><br>South Africa, binding arbitration in Cape Town.</p></div></div></div>
+<div id="disclaimerModal" class="modal"><div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Disclaimer</h2><button class="closeModal text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div><div class="space-y-4 text-sm"><p>FARI’s AI outputs may contain errors – always verify critical decisions. Not a licensed financial advisor/auditor. You assume full responsibility for compliance. Not liable for losses from reliance on outputs.</p></div></div></div>
+<div id="featureModal" class="modal"><div class="modal-content"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold moving-gradient">Complete FARI Feature List</h2><button id="closeFeatureModal" class="text-gray-500 hover:text-gray-800 text-2xl">&times;</button></div><div class="space-y-4 text-sm"><h3 class="font-bold text-indigo-600">Core Intelligence</h3><ul class="list-disc pl-5"><li>Graph fraud detection (Neo4j)</li><li>Zero‑touch reconciliation (20+ banks, mobile money)</li><li>Foresight Engine™ (90‑day cash flow)</li><li>Offline AI Assistant (Ollama)</li><li>Similarity scoring & predictive matching</li></ul><h3 class="font-bold text-indigo-600">Operations</h3><ul class="list-disc pl-5"><li>CAPEX projects, petty cash with PRD, landlord contracts, campaign flighting, employee budgets, sales KPIs</li></ul><h3 class="font-bold text-indigo-600">Compliance & Security</h3><ul class="list-disc pl-5"><li>Continuous audit, AML monitoring, regulatory XML filing, compliance KB (12 countries), SOC2, blockchain anchoring, deterministic bypass</li></ul><h3 class="font-bold text-indigo-600">Future Horizon</h3><ul class="list-disc pl-5"><li>Real‑time payments, auto‑pay, settlement, e‑wallets, fraud blocking, automated filing, invoice factoring</li><li>🔒 Black‑box projects (early tester access)</li></ul></div></div></div>
 
 <script>
-  // Entry screen
+  // Entry screen animation
   const entryScreen = document.getElementById('entry-screen');
   const mainWebsite = document.getElementById('main-website');
   const welcomeText = document.getElementById('welcomeText');
@@ -566,18 +505,11 @@
 
   // Sticky CTA on scroll (mobile)
   const stickyCta = document.getElementById('stickyCta');
-  let lastScroll = 0;
   window.addEventListener('scroll', () => {
     if (window.innerWidth < 768) {
-      const currentScroll = window.pageYOffset;
-      if (currentScroll > 200) {
-        stickyCta.classList.add('show');
-      } else {
-        stickyCta.classList.remove('show');
-      }
-    } else {
-      stickyCta.classList.remove('show');
-    }
+      if (window.pageYOffset > 200) stickyCta.classList.add('show');
+      else stickyCta.classList.remove('show');
+    } else stickyCta.classList.remove('show');
   });
 
   // Modals
