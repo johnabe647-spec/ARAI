@@ -52,6 +52,8 @@ warnings.filterwarnings('ignore')
 import neo4j_utils
 import rules_engine
 from rules_engine import rule_builder_ui
+import graph_explain
+import bank_parser_templates
 
 # ==================== CONDITIONAL VOICE IMPORTS ====================
 try:
@@ -67,7 +69,7 @@ except ImportError:
 from brain import render_brain_widget
 
 # ==================== PAGE CONFIG ====================
-st.set_page_config(page_title="ARAI Africa - Intelligence Beyond Numbers", page_icon="🤖", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="Super ARAI - Intelligence Beyond Numbers", page_icon="🤖", layout="wide", initial_sidebar_state="expanded")
 
 # ==================== MULTI-LANGUAGE ====================
 ENGLISH_TRANSLATIONS = {
@@ -82,7 +84,7 @@ ENGLISH_TRANSLATIONS = {
     'password': 'Password',
     'totp_code': 'Authenticator Code',
     'submit': 'Submit',
-    'welcome': 'Welcome to ARAI Africa',
+    'welcome': 'Welcome to Super ARAI',
     'save': 'Save',
     'cancel': 'Cancel',
     'delete': 'Delete',
@@ -98,7 +100,7 @@ ENGLISH_TRANSLATIONS = {
     'tour_next': 'Next',
     'tour_prev': 'Previous',
     'tour_finish': 'Finish Tour',
-    'tour_step1': 'Welcome to ARAI Africa! This is your dashboard.',
+    'tour_step1': 'Welcome to Super ARAI! This is your dashboard.',
     'tour_step2': 'Use the sidebar to navigate between modules.',
     'tour_step3': 'Hover over ? icons for help.',
     'tour_step4': 'Press Ctrl+S to save forms, Ctrl+F to search tables.',
@@ -190,14 +192,14 @@ ENGLISH_TRANSLATIONS = {
     'teams_webhook_url': 'Teams Webhook URL',
     'send_to_teams': 'Send to Teams',
     'campaign_flighting': 'Campaign Flighting',
-    'legal_disclaimer': '⚠️ **Legal Disclaimer:** ARAI Africa provides analytical tools only. It does not constitute legal, financial, or audit advice. Users are solely responsible for compliance with all applicable laws. See our Terms of Service and Privacy Policy.',
+    'legal_disclaimer': '⚠️ **Legal Disclaimer:** Super ARAI provides analytical tools only. It does not constitute legal, financial, or audit advice. Users are solely responsible for compliance with all applicable laws. See our Terms of Service and Privacy Policy.',
     'terms_of_service': 'Terms of Service',
     'privacy_policy': 'Privacy Policy',
     'delete_my_data': 'Delete My Data',
     'confirm_deletion': 'Type \'DELETE\' to confirm permanent deletion of all your data.',
     'delete_button': 'Delete My Account & Data',
     'data_deleted': 'Data deleted. You will be logged out.',
-    'consent_required': 'You must agree to the Terms of Service and Privacy Policy to use ARAI Africa.',
+    'consent_required': 'You must agree to the Terms of Service and Privacy Policy to use Super ARAI.',
     'i_agree': 'I have read and agree to the Terms of Service and Privacy Policy.',
     'continue': 'Continue',
     'view_terms': 'View Terms of Service',
@@ -277,8 +279,8 @@ ENGLISH_TRANSLATIONS = {
     'run_cross_client_analysis': 'Run Cross-Client Analysis',
     'predict_retention': 'Predict Retention',
     'features_benefits': '📋 Features & Benefits',
-    'features_title': 'ARAI Africa – Complete Feature Breakdown',
-    'features_intro': 'Discover how ARAI Africa transforms financial operations with AI-powered automation, real-time compliance, and intelligent insights.',
+    'features_title': 'Super ARAI – Complete Feature Breakdown',
+    'features_intro': 'Discover how Super ARAI transforms financial operations with AI-powered automation, real-time compliance, and intelligent insights.',
     'financial_savings': 'Financial Impact & Savings',
     'annual_savings_table': 'Annual Savings Table (USD)',
     'roi_projection': 'ROI Projection (3 years)',
@@ -301,7 +303,7 @@ ENGLISH_TRANSLATIONS = {
     'record_performance': 'Record Performance',
     'performance_history': 'Performance History',
     'foresight_engine': '🔮 Foresight Engine',
-    'foresight_title': 'ARAI Foresight Engine™ – Autonomous Financial Foresight',
+    'foresight_title': 'Super ARAI Foresight Engine™ – Autonomous Financial Foresight',
     'cash_flow_scenarios': 'Cash Flow Scenarios (90‑day forecast)',
     'optimistic': 'Optimistic',
     'realistic': 'Realistic',
@@ -397,7 +399,7 @@ def check_upload_rate_limit(user_id, max_uploads_per_hour=10):
     _upload_rate_limit[key].append(now)
     return True
 
-# Antivirus scanning placeholder (enable if ClamAV installed)
+# Antivirus scanning placeholder
 def scan_file_for_viruses(file_bytes):
     return False
 
@@ -1239,7 +1241,7 @@ def setup_totp(email):
         conn.execute('UPDATE users SET totp_secret = ? WHERE email = ?', (secret, email))
         conn.commit()
     totp = pyotp.TOTP(secret)
-    return totp.provisioning_uri(name=email, issuer_name="ARAI Africa"), secret
+    return totp.provisioning_uri(name=email, issuer_name="Super ARAI"), secret
 
 def verify_totp(email, code):
     with get_db() as conn:
@@ -1338,7 +1340,7 @@ def continuous_controls_monitoring(transactions):
 def generate_audit_program(client_name, risk_level, industry):
     return f"""
 AUDIT PROGRAM FOR {sanitise(client_name)}
-Prepared by ARAI Africa
+Prepared by Super ARAI
 
 INDUSTRY: {sanitise(industry)}
 RISK LEVEL: {risk_level.upper()}
@@ -1529,7 +1531,7 @@ def features_showcase_module():
     - **Integration ease:** Plug-and-play with 20+ African banks, mobile money, gateways
     """)
     st.markdown(f"### 💬 {t('testimonial')}")
-    st.info("\"ARAI Africa reduced our month-end closing from 5 days to 4 hours. The AML alerts caught a $50k structuring attempt in real-time. The Brain assistant alone saves us 20 hours/week in support queries.\" – **Finance Director, Nairobi Fintech**")
+    st.info("\"Super ARAI reduced our month-end closing from 5 days to 4 hours. The AML alerts caught a $50k structuring attempt in real-time. The Brain assistant alone saves us 20 hours/week in support queries.\" – **Finance Director, Nairobi Fintech**")
     st.markdown("### ✨ All Features at a Glance")
     feature_categories = {
         "Core Intelligence": ["Receipt OCR", "Batch Import", "Similarity Matching", "Predictive Matching", "Continuous Audit", "AML/CFT Monitoring", "Graph Fraud Detection"],
@@ -2012,7 +2014,7 @@ def aml_module():
     
     if not st.session_state.get('aml_disclaimer_acknowledged', False):
         with st.form("aml_disclaimer_form"):
-            st.warning("⚠️ **IMPORTANT DISCLAIMER:** The AML alerts generated by ARAI Africa are based on AI models and may produce false positives or miss some suspicious activities. You must manually verify all alerts before taking any action or filing any regulatory report. ARAI Africa is not liable for any decisions made based on these alerts.")
+            st.warning("⚠️ **IMPORTANT DISCLAIMER:** The AML alerts generated by Super ARAI are based on AI models and may produce false positives or miss some suspicious activities. You must manually verify all alerts before taking any action or filing any regulatory report. Super ARAI is not liable for any decisions made based on these alerts.")
             acknowledged = st.checkbox("I have read and understood this disclaimer. I will not rely solely on AI-generated alerts for regulatory compliance.")
             if st.form_submit_button("Proceed to AML Dashboard"):
                 if acknowledged:
@@ -2062,7 +2064,7 @@ def ocr_module():
             return
         if detect_suspicious_file(uploaded):
             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
@@ -2104,7 +2106,7 @@ def graph_fraud_module():
     
     if not st.session_state.get('graph_fraud_disclaimer_acknowledged', False):
         with st.form("graph_fraud_disclaimer_form"):
-            st.warning("⚠️ **IMPORTANT DISCLAIMER:** The fraud detection and graph analysis provided by ARAI Africa are AI‑generated and may produce false positives. All alerts must be manually investigated before any action is taken. ARAI Africa is not responsible for decisions made based on these detections.")
+            st.warning("⚠️ **IMPORTANT DISCLAIMER:** The fraud detection and graph analysis provided by Super ARAI are AI‑generated and may produce false positives. All alerts must be manually investigated before any action is taken. Super ARAI is not responsible for decisions made based on these detections.")
             acknowledged = st.checkbox("I have read and understood this disclaimer. I will not rely solely on AI-generated fraud alerts.")
             if st.form_submit_button("Proceed to Graph Fraud Analysis"):
                 if acknowledged:
@@ -2153,71 +2155,26 @@ def graph_fraud_module():
     
     if cycles:
         st.warning(f"Found {len(cycles)} circular payment loops")
-        for c in cycles[:5]:
+        for i, c in enumerate(cycles[:5]):
             st.write(" → ".join(c))
+            if st.button(f"Explain this cycle", key=f"exp_cycle_{i}"):
+                explanation = graph_explain.explain_circular_cycle(G, c)
+                st.info(explanation)
     else:
         st.success("No circular payments")
     if mules:
         st.warning(f"Found {len(mules)} potential mule accounts")
-        for m in mules[:5]:
+        for i, m in enumerate(mules[:5]):
             st.write(f"{m['account']}: {m['incoming']} in, {m['outgoing']} out")
-
-# ==================== SUPER ARAI NEO4J GRAPH MODULE ====================
-def graph_neo4j_module():
-    st.markdown("## 📊 Graph Fraud Detection (Neo4j)")
-    st.info("Powered by Neo4j graph database – detects circular payments and mule accounts faster and at scale.")
-    
-    if 'neo4j' not in st.session_state:
-        st.session_state.neo4j = neo4j_utils.Neo4jGraph()
-    
-    if st.button("Refresh Graph from Transactions"):
-        with st.spinner("Building graph..."):
-            st.session_state.neo4j.clear_graph()
-            txs = load_transactions()
-            for tx in txs:
-                st.session_state.neo4j.add_transaction(tx['id'], tx.get('sender',''), tx.get('receiver',''), tx['amount'], tx['date'], current_org_id())
-        st.success(f"Graph rebuilt with {len(txs)} transactions.")
-    
-    if st.button("Detect Circular Payments"):
-        cycles = st.session_state.neo4j.detect_circular_payments()
-        if cycles:
-            for c in cycles:
-                st.warning(f"Circular payment loop of length {c['length']}: {' → '.join(c['cycle'])}")
-        else:
-            st.success("No circular payments detected.")
-    
-    if st.button("Detect Mule Accounts"):
-        mules = st.session_state.neo4j.detect_mule_accounts()
-        if mules:
-            for m in mules:
-                st.write(f"**{m['account']}** – In: {m['in_cnt']} ({m['total_in']}), Out: {m['out_cnt']} ({m['total_out']})")
-        else:
-            st.success("No mule accounts detected.")
-    
-    entity = st.text_input("Entity ID for 360° view")
-    if entity and st.button("Show 360°"):
-        view = st.session_state.neo4j.customer_360(entity)
-        st.json(view)
+            if st.button(f"Explain mule {m['account']}", key=f"exp_mule_{i}"):
+                incoming = [tx for tx in txs if tx.get('receiver') == m['account']]
+                outgoing = [tx for tx in txs if tx.get('sender') == m['account']]
+                explanation = graph_explain.explain_mule_account(m['account'], incoming, outgoing)
+                st.info(explanation)
 
 # ==================== RULE BUILDER MODULE ====================
 def rule_builder_module():
-    st.markdown("## 🛡️ Fraud Rule Builder")
-    st.info("Create custom rules to flag suspicious transactions in real time.")
-    rules_engine.rule_builder_ui()
-    st.subheader("Test a Transaction")
-    tx_id = st.text_input("Transaction ID")
-    if tx_id and st.button("Test Rules"):
-        with get_db() as conn:
-            tx = conn.execute("SELECT * FROM transactions WHERE id = ?", (tx_id,)).fetchone()
-        if tx:
-            rules = rules_engine.load_rules()
-            triggered = rules_engine.check_transaction_against_rules(dict(tx), rules)
-            if triggered:
-                st.error(f"⚠️ Rule triggered: {triggered}")
-            else:
-                st.success("No rules triggered.")
-        else:
-            st.error("Transaction not found.")
+    rule_builder_ui()
 
 # ==================== OPEN BANKING API MODULE ====================
 def open_api_module():
@@ -2230,6 +2187,10 @@ def open_api_module():
     st.markdown("**Your API key:** `test_key_123` (change in production)")
     if st.button("Run API Server (requires uvicorn)"):
         st.warning("Run `uvicorn api:app --reload --port 8000` in a separate terminal.")
+
+# ==================== CUSTOM BANK TEMPLATE MODULE ====================
+def bank_template_module():
+    bank_parser_templates.template_ui()
 
 def compliance_search_module():
     st.markdown(f"## 🔎 {t('compliance_search')}")
@@ -2251,7 +2212,7 @@ def batch_import_module():
                 return
             if detect_suspicious_file(uploaded):
                 log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-                send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+                send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
                 set_system_lock(True)
                 st.error("Malicious file detected. System locked.")
                 st.stop()
@@ -2292,7 +2253,7 @@ def documents_module():
             return
         if detect_suspicious_file(uploaded):
             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
@@ -2327,7 +2288,7 @@ def settings_module():
             uri, secret = setup_totp(st.session_state.user['email'])
             qr = qrcode.make(uri); buf = io.BytesIO(); qr.save(buf); st.image(buf, caption="Scan with Google Authenticator"); st.code(secret)
     with tabs[2]:
-        if st.button(t('send_test_email')): send_email_report(st.session_state.user['email'], "ARAI Africa Test", "This is a test report from ARAI Africa."); st.success(t('email_sent'))
+        if st.button(t('send_test_email')): send_email_report(st.session_state.user['email'], "Super ARAI Test", "This is a test report from Super ARAI."); st.success(t('email_sent'))
     with tabs[3]:
         lang = st.selectbox(t('language'), ['en','fr','pt','sw','ar'], format_func=lambda x: {'en':'English','fr':'Français','pt':'Português','sw':'Kiswahili','ar':'العربية'}[x])
         if lang != st.session_state.get('language','en'):
@@ -2379,7 +2340,7 @@ def settings_module():
 def help_module():
     st.markdown(f"## ℹ️ {t('help')}")
     st.markdown("""
-    **ARAI Africa – Intelligence Beyond Numbers**
+    **Super ARAI – Intelligence Beyond Numbers**
     
     **Keyboard shortcuts:** `Ctrl+S` save, `Ctrl+F` search
     
@@ -2507,6 +2468,11 @@ def industry_trend_module():
 def multi_bank_module():
     st.markdown(f"## 🏦 {t('multi_bank')}")
     st.markdown("*Supports GTBank, Standard Bank SA, ABSA, KCB, NMB Zimbabwe, Equity, Coop, Stanbic, Nedbank, FirstBank, Zenith, UBA, Access, Fidelity, Ecobank, Bank of Africa, Attijariwafa, BMCE, Banque Misr, QNB Alahli*")
+    
+    # Custom template UI
+    with st.expander("📄 Manage Custom Bank Statement Templates"):
+        bank_parser_templates.template_ui()
+    
     bank = st.selectbox(t('select_bank'), list(AFRICAN_BANKS.keys()))
     uploaded = st.file_uploader(f"Upload {bank} statement (CSV/PDF/Excel)", type=['csv','pdf','xlsx'])
     if uploaded:
@@ -2515,7 +2481,7 @@ def multi_bank_module():
             return
         if detect_suspicious_file(uploaded):
             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
@@ -2615,7 +2581,7 @@ def zero_touch_reconciliation():
             return
         if detect_suspicious_file(uploaded):
             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
@@ -2813,7 +2779,7 @@ def am_testing_module():
                 return
             if detect_suspicious_file(uploaded_pdf):
                 log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded_pdf.name}', st.session_state.user.get('email'))
-                send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded_pdf.name}')
+                send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded_pdf.name}')
                 set_system_lock(True)
                 st.error("Malicious file detected. System locked.")
                 st.stop()
@@ -2974,7 +2940,7 @@ def am_testing_module():
                 for drawing in drawings:
                     if detect_suspicious_file(drawing):
                         log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {drawing.name}', st.session_state.user.get('email'))
-                        send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {drawing.name}')
+                        send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {drawing.name}')
                         set_system_lock(True)
                         st.error("Malicious file detected. System locked.")
                         st.stop()
@@ -3031,7 +2997,7 @@ def am_testing_module():
                                         conn2.commit()
                                     if leader:
                                         subject = f"You have been assigned as Project Manager for {p['project_name']}"
-                                        body = f"Dear {leader},\n\nYou are now the project manager for {p['project_name']}. Please log in to ARAI Africa for details.\n\nBest,\nARAI Africa"
+                                        body = f"Dear {leader},\n\nYou are now the project manager for {p['project_name']}. Please log in to Super ARAI for details.\n\nBest,\nSuper ARAI Africa"
                                         send_email_report(leader, subject, body)
                                     st.success("Team assigned and email sent")
                                     st.rerun()
@@ -3096,14 +3062,14 @@ def am_testing_module():
                         receipt = st.file_uploader(t('receipt_optional'), type=['jpg','png','pdf'], key=f"rec_{f['id']}_plugin")
                         if receipt and detect_suspicious_file(receipt):
                             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {receipt.name}', st.session_state.user.get('email'))
-                            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {receipt.name}')
+                            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {receipt.name}')
                             set_system_lock(True)
                             st.error("Malicious file detected. System locked.")
                             st.stop()
                         prd = st.file_uploader("Purchase Request Document (PRD)", type=['pdf','doc','docx'], key=f"prd_{f['id']}_plugin")
                         if prd and detect_suspicious_file(prd):
                             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {prd.name}', st.session_state.user.get('email'))
-                            send_security_alert('ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {prd.name}')
+                            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {prd.name}')
                             set_system_lock(True)
                             st.error("Malicious file detected. System locked.")
                             st.stop()
@@ -3204,16 +3170,16 @@ def terms_of_service():
     st.markdown(f"## {t('terms_of_service')}")
     st.markdown("""
     **1. Acceptance of Terms**  
-    By using ARAI Africa, you agree to these terms. If you do not agree, do not use the platform.
+    By using Super ARAI, you agree to these terms. If you do not agree, do not use the platform.
 
     **2. Use of Platform**  
-    You may not use ARAI Africa for any illegal purpose. You are responsible for all data you upload. Prohibited activities include:
+    You may not use Super ARAI for any illegal purpose. You are responsible for all data you upload. Prohibited activities include:
     - Money laundering or terrorist financing (as defined by the Mauritian Financial Intelligence Unit).
     - Uploading malware or malicious code.
     - Attempting to reverse‑engineer or hack the platform.
 
     **3. Intellectual Property**  
-    All software, algorithms, and content are owned by ARAI Africa (Mauritius). You retain ownership of your data.
+    All software, algorithms, and content are owned by ARAI Africa (Pty) Ltd (South Africa). You retain ownership of your data.
 
     **4. Indemnification**  
     You agree to defend, indemnify, and hold harmless ARAI Africa and its officers from any claims arising from your use of the platform.
@@ -3228,7 +3194,7 @@ def terms_of_service():
     ARAI Africa is not liable for delays or failures caused by events beyond its reasonable control.
 
     **8. Governing Law & Dispute Resolution**  
-    These terms are governed by the laws of the Republic of Mauritius. Any dispute arising out of or relating to these terms shall be resolved by binding arbitration in Port Louis, Mauritius, in accordance with the Mauritian Arbitration Act 2008. The arbitration shall be conducted in English.
+    These terms are governed by the laws of the Republic of South Africa. Any dispute arising out of or relating to these terms shall be resolved by binding arbitration in Cape Town, South Africa.
 
     **9. Data Processing**  
     You are the data controller; ARAI Africa is the data processor. A separate Data Processing Agreement (DPA) is available upon request.
@@ -3243,14 +3209,14 @@ def terms_of_service():
     We may update these terms; continued use constitutes acceptance.
 
     **13. Regional Expansion**  
-    ARAI Africa is headquartered in Mauritius and operates across the Indian Ocean and pan‑African region. By using the platform, you consent to data being processed in accordance with the laws of Mauritius and any applicable local laws where you operate.
+    Super ARAI is headquartered in South Africa and operates across the Indian Ocean and pan‑African region. By using the platform, you consent to data being processed in accordance with the laws of South Africa and any applicable local laws where you operate.
     """)
 
 def privacy_policy():
     st.markdown(f"## {t('privacy_policy')}")
     st.markdown("""
     **Data Controller & Processor**  
-    You (the customer) are the data controller. ARAI Africa (Mauritius) is the data processor.
+    You (the customer) are the data controller. ARAI Africa (Pty) Ltd (South Africa) is the data processor.
 
     **Data Collected**  
     - Account information: email, name, role.
@@ -3262,17 +3228,17 @@ def privacy_policy():
     - To improve the platform (anonymised statistics).
 
     **Legal Basis**  
-    Processing is based on your consent and the performance of our contract, as permitted under the Mauritian Data Protection Act 2017.
+    Processing is based on your consent and the performance of our contract, as permitted under the South African Protection of Personal Information Act (POPIA).
 
     **Data Storage & Security**  
     Data is stored locally on your server (SQLite database) with encryption at rest (recommended). We do not transfer data to external servers.
 
     **Data Sharing**  
     We do not sell or share your data with third parties except:
-    - When required by law (e.g., court order, regulatory request from the Mauritian Financial Services Commission or similar authorities).
+    - When required by law (e.g., court order, regulatory request from the FIC or SARB).
     - With your explicit consent.
 
-    **Data Subject Rights (under Data Protection Act 2017)**  
+    **Data Subject Rights (under POPIA)**  
     You have the right to:
     - Access your data.
     - Rectify inaccurate data.
@@ -3284,13 +3250,13 @@ def privacy_policy():
     In the event of a data breach, we will notify affected users within 72 hours.
 
     **Cookies & Tracking**  
-    ARAI Africa uses only essential session storage (no third‑party cookies). No tracking for advertising.
+    Super ARAI uses only essential session storage (no third‑party cookies). No tracking for advertising.
 
     **Children’s Privacy**  
     The platform is not intended for persons under 18. We do not knowingly collect data from minors.
 
     **Retention**  
-    Financial records are retained for 7 years to comply with banking and AML regulations (e.g., Bank of Mauritius, CBK, CBN, SARB). After 7 years, data is deleted.
+    Financial records are retained for 7 years to comply with banking and AML regulations (e.g., SARB, CBK, CBN). After 7 years, data is deleted.
 
     **International Transfers**  
     Data is stored on your own server; no international transfer by default. If you operate across borders, you are responsible for compliance with local data protection laws.
@@ -3299,7 +3265,7 @@ def privacy_policy():
     For privacy concerns or to exercise your rights, email: privacy@arai.africa.
 
     **Complaints**  
-    You may lodge a complaint with the Mauritian Data Protection Office (DPO) or your local data protection authority.
+    You may lodge a complaint with the South African Information Regulator or your local data protection authority.
 
     **Changes to this Policy**  
     We will notify users of material changes via the dashboard.
@@ -3309,14 +3275,14 @@ def acceptable_use():
     st.markdown("## Acceptable Use Policy")
     st.markdown("""
     You agree not to:
-    - Use ARAI Africa for any illegal activity, including money laundering, terrorist financing, or sanctions evasion.
+    - Use Super ARAI for any illegal activity, including money laundering, terrorist financing, or sanctions evasion.
     - Upload fraudulent, forged, or misleading receipts or transactions.
     - Attempt to gain unauthorised access to other organisations’ data.
     - Reverse‑engineer, decompile, or extract the platform’s source code.
     - Use automated scripts or bots to overload the platform.
     - Share your login credentials with unauthorised persons.
 
-    Violation may result in immediate termination and legal action in Mauritius or the relevant jurisdiction.
+    Violation may result in immediate termination and legal action in South Africa or the relevant jurisdiction.
     """)
 
 def dpa():
@@ -3333,7 +3299,7 @@ def dpa():
     **7. Data Subject Rights** – ARAI Africa will assist you in fulfilling data subject requests.
     **8. Breach Notification** – ARAI Africa will notify you without undue delay (within 72 hours).
     **9. Return or Deletion** – Upon termination, all data is deleted after 7 years or earlier at your request.
-    **10. Governing Law** – This DPA is governed by the laws of Mauritius.
+    **10. Governing Law** – This DPA is governed by the laws of South Africa.
 
     To sign this DPA, contact legal@arai.africa.
     """)
@@ -3342,7 +3308,7 @@ def generate_verification_code():
     return str(random.randint(100000, 999999))
 
 def send_verification_email(email, code):
-    subject = "Verify your ARAI Africa account"
+    subject = "Verify your Super ARAI account"
     body = f"Your verification code is: {code}\n\nEnter this code in the app to complete your registration. The code expires in 10 minutes."
     return send_email_report(email, subject, body)
 
@@ -3403,10 +3369,10 @@ def create_default_org_and_user():
 def luxury_dashboard():
     st.markdown(f"""
     <div style="text-align: center; padding: 2rem 0;">
-        <h1 style="font-size: 3rem;">🤖 ARAI Africa</h1>
+        <h1 style="font-size: 3rem;">🤖 Super ARAI</h1>
         <p style="font-size: 1.2rem; color: #2c5f82;">{t('welcome')}</p>
         <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics | Operations Management</p>
-        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Mauritius | Serving the Indian Ocean & Pan‑Africa</p>
+        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Cape Town, South Africa | Serving the Indian Ocean & Pan‑Africa</p>
     </div>
     """, unsafe_allow_html=True)
     st.warning(t('legal_disclaimer'))
@@ -3500,6 +3466,10 @@ def luxury_dashboard():
         'similarity': ('🔍', t('similarity')),
         'tax': ('📊', t('tax_intel')),
         'multiwallet': ('👛', t('multi_wallet')),
+        'graph_neo4j': ('📊', 'Graph Fraud (Neo4j)'),
+        'rule_builder': ('🛡️', 'Fraud Rule Builder'),
+        'open_api': ('🔌', 'Open Banking API'),
+        'bank_template': ('📄', 'Bank Templates'),
     }
     
     if top_modules:
@@ -3532,10 +3502,10 @@ def luxury_dashboard():
 def luxury_login():
     st.markdown(f"""
     <div style="text-align: center; padding: 3rem 0;">
-        <h1 style="font-size: 4rem;">🤖 ARAI Africa</h1>
+        <h1 style="font-size: 4rem;">🤖 Super ARAI</h1>
         <p style="font-size: 1.5rem; color: #2c5f82;">{t('welcome')}</p>
         <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics</p>
-        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Mauritius | Serving the Indian Ocean & Pan‑Africa</p>
+        <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Cape Town, South Africa | Serving the Indian Ocean & Pan‑Africa</p>
     </div>
     """, unsafe_allow_html=True)
     col1, col2, col3 = st.columns([1, 2, 1])
@@ -3606,8 +3576,8 @@ def luxury_sidebar():
     with st.sidebar:
         st.markdown("""
         <div style="text-align: center; padding: 1rem 0;">
-            <h2 style="margin:0; color:#1e2a3e;">🤖 ARAI</h2>
-            <p style="color: #2c5f82; margin:0; font-size:0.8rem;">Africa</p>
+            <h2 style="margin:0; color:#1e2a3e;">🤖 Super ARAI</h2>
+            <p style="color: #2c5f82; margin:0; font-size:0.8rem;">Intelligence Beyond Numbers</p>
         </div>
         """, unsafe_allow_html=True)
         st.caption(f"👤 {st.session_state.user['email']}")
@@ -3677,6 +3647,7 @@ def luxury_sidebar():
             ("📊", "graph_neo4j", "Graph Fraud (Neo4j)"),
             ("🛡️", "rule_builder", "Fraud Rule Builder"),
             ("🔌", "open_api", "Open Banking API"),
+            ("📄", "bank_template", "Bank Templates"),
         ]
         modules = modules[:2] + sorted(modules[2:], key=lambda x: x[2])
         org_id = current_org_id()
@@ -3709,7 +3680,7 @@ def luxury_sidebar():
 def terms_acceptance():
     st.markdown("""
     <div style="text-align: center; padding: 1rem 0;">
-        <h1>🤖 ARAI Africa</h1>
+        <h1>🤖 Super ARAI</h1>
         <p style="font-size: 1.2rem;">Please read and accept our Terms of Service and Privacy Policy to continue.</p>
     </div>
     """, unsafe_allow_html=True)
@@ -3845,6 +3816,7 @@ def main():
         'graph_neo4j': graph_neo4j_module,
         'rule_builder': rule_builder_module,
         'open_api': open_api_module,
+        'bank_template': bank_template_module,
     }
     org_id = current_org_id()
     if org_id:
