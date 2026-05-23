@@ -48,7 +48,7 @@ from email import encoders
 import mimetypes
 warnings.filterwarnings('ignore')
 
-# ==================== SUPER ARAI IMPORTS ====================
+# ==================== SUPER FARI IMPORTS ====================
 import neo4j_utils
 import rules_engine
 from rules_engine import rule_builder_ui
@@ -69,9 +69,112 @@ except ImportError:
 from brain import render_brain_widget
 
 # ==================== PAGE CONFIG ====================
-st.set_page_config(page_title="Super ARAI - Intelligence Beyond Numbers", page_icon="🤖", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(
+    page_title="FARI – Finance · Audit · Reconciliation · Intelligence",
+    page_icon="🤖",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
-# ==================== MULTI-LANGUAGE ====================
+# ==================== CUSTOM CSS (Matches Marketing Site) ====================
+st.markdown("""
+<style>
+    /* Global styling to match FARI brand */
+    .stApp {
+        background: linear-gradient(135deg, #f5f7fa 0%, #eef2f7 100%);
+    }
+    .dark .stApp {
+        background: #0a0f1a;
+    }
+    h1, h2, h3, h4, h5, h6 {
+        font-weight: 600 !important;
+    }
+    .stButton > button {
+        background-color: #4f46e5;
+        color: white;
+        border-radius: 9999px;
+        padding: 0.5rem 1.5rem;
+        font-weight: 600;
+        border: none;
+        transition: all 0.2s;
+    }
+    .stButton > button:hover {
+        background-color: #4338ca;
+        transform: translateY(-2px);
+        box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.3);
+    }
+    .stMetric {
+        background-color: #ffffff;
+        border-radius: 1rem;
+        padding: 1rem;
+        border-left: 4px solid #4f46e5;
+        box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    }
+    .dark .stMetric {
+        background-color: #1a2332;
+        border-left-color: #818cf8;
+    }
+    .stDataFrame {
+        border-radius: 1rem;
+        overflow: hidden;
+    }
+    .stMarkdown, p, div, span, label {
+        color: #1e293b;
+    }
+    .dark .stMarkdown, .dark p, .dark div, .dark span, .dark label {
+        color: #e2e8f0;
+    }
+    .stSelectbox div[data-baseweb="select"] > div {
+        border-radius: 0.75rem;
+    }
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 1rem;
+    }
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 9999px;
+        padding: 0.5rem 1rem;
+        font-weight: 500;
+    }
+    .stTabs [aria-selected="true"] {
+        background-color: #4f46e5;
+        color: white;
+    }
+    /* Sidebar branding */
+    [data-testid="stSidebar"] {
+        background: #ffffff;
+        border-right: 1px solid #e0e6ed;
+    }
+    .dark [data-testid="stSidebar"] {
+        background: #111827;
+        border-right-color: #2c5f82;
+    }
+    /* Cards */
+    .custom-card {
+        background: white;
+        border-radius: 1rem;
+        padding: 1rem;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .custom-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    }
+    .dark .custom-card {
+        background: #1e293b;
+    }
+    /* Gradient text */
+    .gradient-text {
+        background: linear-gradient(90deg, #3b82f6, #a855f7, #ec4899);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        font-weight: 800;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# ==================== MULTI-LANGUAGE TRANSLATIONS (UPDATED FOR FARI) ====================
 ENGLISH_TRANSLATIONS = {
     'dashboard': 'Dashboard',
     'receipts': 'Receipts',
@@ -84,7 +187,7 @@ ENGLISH_TRANSLATIONS = {
     'password': 'Password',
     'totp_code': 'Authenticator Code',
     'submit': 'Submit',
-    'welcome': 'Welcome to Super ARAI',
+    'welcome': 'Welcome to FARI',
     'save': 'Save',
     'cancel': 'Cancel',
     'delete': 'Delete',
@@ -100,7 +203,7 @@ ENGLISH_TRANSLATIONS = {
     'tour_next': 'Next',
     'tour_prev': 'Previous',
     'tour_finish': 'Finish Tour',
-    'tour_step1': 'Welcome to Super ARAI! This is your dashboard.',
+    'tour_step1': 'Welcome to FARI! This is your dashboard.',
     'tour_step2': 'Use the sidebar to navigate between modules.',
     'tour_step3': 'Hover over ? icons for help.',
     'tour_step4': 'Press Ctrl+S to save forms, Ctrl+F to search tables.',
@@ -192,14 +295,14 @@ ENGLISH_TRANSLATIONS = {
     'teams_webhook_url': 'Teams Webhook URL',
     'send_to_teams': 'Send to Teams',
     'campaign_flighting': 'Campaign Flighting',
-    'legal_disclaimer': '⚠️ **Legal Disclaimer:** Super ARAI provides analytical tools only. It does not constitute legal, financial, or audit advice. Users are solely responsible for compliance with all applicable laws. See our Terms of Service and Privacy Policy.',
+    'legal_disclaimer': '⚠️ **Legal Disclaimer:** FARI provides analytical tools only. It does not constitute legal, financial, or audit advice. Users are solely responsible for compliance with all applicable laws. See our Terms of Service and Privacy Policy.',
     'terms_of_service': 'Terms of Service',
     'privacy_policy': 'Privacy Policy',
     'delete_my_data': 'Delete My Data',
     'confirm_deletion': 'Type \'DELETE\' to confirm permanent deletion of all your data.',
     'delete_button': 'Delete My Account & Data',
     'data_deleted': 'Data deleted. You will be logged out.',
-    'consent_required': 'You must agree to the Terms of Service and Privacy Policy to use Super ARAI.',
+    'consent_required': 'You must agree to the Terms of Service and Privacy Policy to use FARI.',
     'i_agree': 'I have read and agree to the Terms of Service and Privacy Policy.',
     'continue': 'Continue',
     'view_terms': 'View Terms of Service',
@@ -279,8 +382,8 @@ ENGLISH_TRANSLATIONS = {
     'run_cross_client_analysis': 'Run Cross-Client Analysis',
     'predict_retention': 'Predict Retention',
     'features_benefits': '📋 Features & Benefits',
-    'features_title': 'Super ARAI – Complete Feature Breakdown',
-    'features_intro': 'Discover how Super ARAI transforms financial operations with AI-powered automation, real-time compliance, and intelligent insights.',
+    'features_title': 'FARI – Complete Feature Breakdown',
+    'features_intro': 'Discover how FARI transforms financial operations with AI-powered automation, real-time compliance, and intelligent insights.',
     'financial_savings': 'Financial Impact & Savings',
     'annual_savings_table': 'Annual Savings Table (USD)',
     'roi_projection': 'ROI Projection (3 years)',
@@ -303,14 +406,14 @@ ENGLISH_TRANSLATIONS = {
     'record_performance': 'Record Performance',
     'performance_history': 'Performance History',
     'foresight_engine': '🔮 Foresight Engine',
-    'foresight_title': 'Super ARAI Foresight Engine™ – Autonomous Financial Foresight',
+    'foresight_title': 'FARI Foresight Engine™ – Autonomous Financial Foresight',
     'cash_flow_scenarios': 'Cash Flow Scenarios (90‑day forecast)',
     'optimistic': 'Optimistic',
     'realistic': 'Realistic',
     'pessimistic': 'Pessimistic',
     'recommended_actions': 'Recommended Actions',
     'autopilot_mode': 'Autopilot Mode',
-    'autopilot_description': 'When enabled, ARAI will automatically execute low‑risk actions (requires approval for amounts above threshold).',
+    'autopilot_description': 'When enabled, FARI will automatically execute low‑risk actions (requires approval for amounts above threshold).',
     'autopilot_threshold': 'Autopilot approval threshold ($)',
     'benchmarking': 'Benchmarking vs Peers',
     'your_value': 'Your value',
@@ -362,7 +465,7 @@ def t(key):
     lang = st.session_state.get('language', 'en')
     return TRANSLATIONS.get(lang, {}).get(key, ENGLISH_TRANSLATIONS.get(key, key))
 
-# ==================== SECURITY CONSTANTS & FUNCTIONS ====================
+# ==================== SECURITY CONSTANTS & FUNCTIONS (unchanged) ====================
 SQL_INJECTION_PATTERNS = [
     r"(?i)(\bselect\b.*\bfrom\b|\bunion\b.*\bselect\b|\binsert\b.*\binto\b|\bdelete\b.*\bfrom\b|\bdrop\b.*\btable\b|\bupdate\b.*\bset\b)",
     r"(?i)(\bexec\b|\bexecute\b|\bxp_cmdshell\b|\bcast\b.*\bas\b)",
@@ -373,7 +476,6 @@ SQL_INJECTION_PATTERNS = [
 SUSPICIOUS_FILE_EXTENSIONS = ['.exe', '.bat', '.cmd', '.sh', '.bash', '.ps1', '.vbs', '.js', '.jar', '.apk', '.msi', '.scr', '.dll', '.so']
 SUSPICIOUS_MIME_TYPES = ['application/x-msdownload', 'application/x-executable', 'application/x-sh', 'application/x-shellscript', 'text/javascript', 'application/x-javascript', 'application/x-dll']
 
-# Rate limiting for login attempts
 _login_rate_limit = {}
 def check_login_rate_limit(ip_or_email, max_attempts=5, window_seconds=300):
     now = time.time()
@@ -386,7 +488,6 @@ def check_login_rate_limit(ip_or_email, max_attempts=5, window_seconds=300):
     _login_rate_limit[key].append(now)
     return True
 
-# Rate limiting for file uploads
 _upload_rate_limit = {}
 def check_upload_rate_limit(user_id, max_uploads_per_hour=10):
     now = time.time()
@@ -399,7 +500,6 @@ def check_upload_rate_limit(user_id, max_uploads_per_hour=10):
     _upload_rate_limit[key].append(now)
     return True
 
-# Antivirus scanning placeholder
 def scan_file_for_viruses(file_bytes):
     return False
 
@@ -448,7 +548,7 @@ def log_security_event(event_type, severity, details, user_email=None):
         conn.commit()
 
 def send_security_alert(subject, message):
-    admin_email = st.secrets.get("ALERT_EMAIL", st.secrets.get("EMAIL_USER", "admin@arai.africa"))
+    admin_email = st.secrets.get("ALERT_EMAIL", st.secrets.get("EMAIL_USER", "admin@fari.africa"))
     return send_email_report(admin_email, subject, message)
 
 def is_system_locked():
@@ -475,63 +575,12 @@ def security_middleware():
         if isinstance(value, str) and len(value) > 3:
             if detect_sql_injection(value):
                 log_security_event('SQL_INJECTION', 'HIGH', f'Input key: {key}, value: {value[:200]}', st.session_state.user.get('email'))
-                send_security_alert('ARAI Security Alert: SQL Injection Detected', f'User {st.session_state.user.get("email")} attempted SQL injection at {datetime.now()}\n\nDetails: {key}={value[:200]}')
+                send_security_alert('FARI Security Alert: SQL Injection Detected', f'User {st.session_state.user.get("email")} attempted SQL injection at {datetime.now()}\n\nDetails: {key}={value[:200]}')
                 set_system_lock(True)
                 st.error("Suspicious activity detected. System has been locked for security. Admin will investigate.")
                 st.stop()
 
-# ==================== BRANDING & CUSTOM CSS ====================
-def apply_luxury_theme():
-    if not st.session_state.get('dark_mode', False):
-        st.markdown("""
-        <style>
-        .stApp { background: linear-gradient(135deg, #f5f7fa 0%, #eef2f7 100%); }
-        [data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid #e0e6ed; }
-        [data-testid="stSidebar"] * { color: #1e2a3e !important; }
-        h1, h2, h3, h4, h5, h6 { color: #1e2a3e !important; font-weight: 600; }
-        .css-1r6slb0, .stMarkdown, .stAlert, .stForm { background: #ffffff; border-radius: 12px; padding: 1rem; border: 1px solid #e9edf2; color: #1e2a3e !important; }
-        .stButton > button { background: #2c5f82; color: white !important; border-radius: 30px; }
-        .stButton > button:hover { background: #1e4a6e; }
-        [data-testid="stMetric"] { background: #ffffff; border-left: 4px solid #2c5f82; }
-        [data-testid="stMetric"] label { color: #4a627a !important; }
-        [data-testid="stMetric"] value { color: #1e2a3e !important; }
-        .stTabs [data-baseweb="tab-list"] { border-bottom: 1px solid #e0e6ed; }
-        .stTabs [aria-selected="true"] { color: #2c5f82 !important; border-bottom: 2px solid #2c5f82; }
-        .streamlit-expanderHeader { background: #f8fafc; color: #1e2a3e !important; }
-        .dataframe { background: #ffffff; color: #1e2a3e !important; }
-        .stProgress > div > div { background-color: #2c5f82 !important; }
-        .stMarkdown, p, div, span, label { color: #1e2a3e !important; }
-        .stAlert { background-color: #f0f4f8 !important; color: #1e2a3e !important; }
-        </style>
-        """, unsafe_allow_html=True)
-    else:
-        st.markdown("""
-        <style>
-        .stApp { background: #0a0f1a; }
-        [data-testid="stSidebar"] { background: #111827; border-right: 1px solid #2c5f82; }
-        [data-testid="stSidebar"] * { color: #e2e8f0 !important; }
-        h1, h2, h3, h4, h5, h6 { color: #D4AF37 !important; font-weight: 600; }
-        .css-1r6slb0, .stMarkdown, .stAlert, .stForm { background: #1a2332; border: 1px solid #2d3a48; color: #e2e8f0 !important; }
-        .stButton > button { background: #2c5f82; color: white !important; }
-        .stButton > button:hover { background: #3a7ca5; }
-        [data-testid="stMetric"] { background: #111827; border-left: 4px solid #D4AF37; }
-        [data-testid="stMetric"] label { color: #9ca3af !important; }
-        [data-testid="stMetric"] value { color: #ffffff !important; }
-        .stTabs [data-baseweb="tab-list"] { border-bottom: 1px solid #2d3a48; }
-        .stTabs [data-baseweb="tab"] { color: #9ca3af !important; }
-        .stTabs [aria-selected="true"] { color: #D4AF37 !important; border-bottom: 2px solid #D4AF37; }
-        .streamlit-expanderHeader { background: #1e2a3a; color: #e2e8f0 !important; }
-        .dataframe { background: #1a2332; color: #e2e8f0 !important; }
-        .stProgress > div > div { background-color: #D4AF37 !important; }
-        .stMarkdown, p, div, span, label { color: #e2e8f0 !important; }
-        .stAlert { background-color: #1e2a3a !important; color: #e2e8f0 !important; }
-        .stSelectbox div[data-baseweb="select"] > div { background-color: #1a2332; color: white; }
-        .stSelectbox ul { background-color: #1a2332; color: white; }
-        .stSelectbox li:hover { background-color: #2c5f82; }
-        </style>
-        """, unsafe_allow_html=True)
-
-# ==================== DATABASE SETUP ====================
+# ==================== DATABASE SETUP (unchanged) ====================
 DB_PATH = "arai_africa.db"
 
 def init_db():
@@ -664,7 +713,7 @@ def get_db():
 def current_org_id():
     return st.session_state.user.get('org_id') if st.session_state.user else None
 
-# ==================== SECURITY HELPERS ====================
+# ==================== HELPER FUNCTIONS (keep all your existing ones) ====================
 def sanitise(text):
     if text is None: return ""
     return html.escape(str(text))
@@ -720,107 +769,7 @@ PAYMENT_GATEWAYS = {'flutterwave':{'name':'Flutterwave','currencies':['NGN','KES
 TAX_RATES = {'Kenya':{'vat':0.16,'corporate':0.25}, 'Nigeria':{'vat':0.075,'corporate':0.30}, 'Ghana':{'vat':0.125,'corporate':0.25}, 'South Africa':{'vat':0.15,'corporate':0.28}, 'Mauritius':{'vat':0.15,'corporate':0.15}}
 USER_ROLES = {'admin':{'permissions':['view','create','edit','delete','export','audit','approve']}, 'manager':{'permissions':['view','create','edit','export','approve']}, 'viewer':{'permissions':['view']}}
 
-def show_tooltip(text, help_text):
-    st.markdown(f"<span title='{help_text}'>❓</span> {text}", unsafe_allow_html=True)
-
-def search_dataframe(df, search_term):
-    if not search_term: return df
-    mask = df.astype(str).apply(lambda x: x.str.contains(search_term, case=False, na=False)).any(axis=1)
-    return df[mask]
-
-def export_with_one_click(df, filename, format='csv'):
-    if format == 'csv':
-        csv = df.to_csv(index=False).encode('utf-8')
-        st.download_button(f"📥 {t('export')} CSV", data=csv, file_name=f"{filename}.csv", mime="text/csv")
-    elif format == 'excel':
-        output = io.BytesIO()
-        with pd.ExcelWriter(output, engine='openpyxl') as writer:
-            df.to_excel(writer, index=False)
-        st.download_button(f"📥 {t('export')} Excel", data=output.getvalue(), file_name=f"{filename}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-
-def show_guided_tour():
-    if st.session_state.get('first_time', True):
-        with st.expander("🎓 Guided Tour", expanded=True):
-            st.markdown(f"**{t('welcome')}**")
-            cols = st.columns(4)
-            with cols[0]: st.info(f"📊 {t('dashboard')} – {t('tour_step1')}")
-            with cols[1]: st.info(f"🔍 {t('similarity')} – AI-powered matching")
-            with cols[2]: st.info(f"📋 {t('workflows')} – Automated approvals")
-            with cols[3]: st.info(f"⚙️ {t('settings')} – Tailor your experience")
-            if st.button(t('tour_finish')):
-                st.session_state.first_time = False
-                st.rerun()
-
-def validate_date(date_str):
-    try:
-        datetime.strptime(date_str, '%Y-%m-%d')
-        return True
-    except:
-        return False
-
-def validate_amount(amount):
-    try:
-        return float(amount) > 0
-    except:
-        return False
-
-def progress_indicator(func, *args, **kwargs):
-    progress_bar = st.progress(0)
-    result = None
-    def wrapped():
-        nonlocal result
-        for i in range(101):
-            progress_bar.progress(i)
-            time.sleep(0.01)
-        result = func(*args, **kwargs)
-    thread = threading.Thread(target=wrapped)
-    thread.start()
-    thread.join()
-    progress_bar.empty()
-    return result
-
-def get_live_forex(from_curr="USD", to_curr="KES"):
-    try:
-        url = f"https://api.exchangerate-api.com/v4/latest/{from_curr}"
-        resp = requests.get(url, timeout=5).json()
-        return resp['rates'].get(to_curr)
-    except Exception:
-        return None
-
-def extract_contract_info_from_pdf(file_bytes):
-    try:
-        with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
-            text = ""
-            for page in pdf.pages:
-                text += page.extract_text() or ""
-        import re
-        landlord_name = re.search(r"Landlord[:\s]+([A-Za-z\s]+)", text, re.IGNORECASE)
-        monthly_rent = re.search(r"Monthly Rent[:\s]+([\d,]+\.?\d*)", text, re.IGNORECASE)
-        expiry = re.search(r"Expiry Date[:\s]+(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})", text, re.IGNORECASE)
-        sign_date = re.search(r"Sign(?:ed)? Date[:\s]+(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})", text, re.IGNORECASE)
-        contract_length = re.search(r"Contract Length[:\s]+(\d+)\s*(?:months|month)", text, re.IGNORECASE)
-        location = re.search(r"Billboard Location[:\s]+(.+)", text, re.IGNORECASE)
-        return {
-            "landlord_name": landlord_name.group(1) if landlord_name else "",
-            "monthly_rent": float(monthly_rent.group(1).replace(",","")) if monthly_rent else None,
-            "expiry_date": expiry.group(1) if expiry else "",
-            "contract_sign_date": sign_date.group(1) if sign_date else "",
-            "contract_length_months": int(contract_length.group(1)) if contract_length else None,
-            "billboard_location": location.group(1) if location else ""
-        }
-    except Exception as e:
-        st.error(f"PDF extraction failed: {e}")
-        return {}
-
-def upload_document_from_bytes(file_bytes, filename, content_type):
-    with get_db() as conn:
-        doc_id = str(uuid.uuid4())
-        conn.execute('INSERT INTO documents (id, org_id, receipt_id, filename, file_data, content_type, uploaded_at) VALUES (?,?,?,?,?,?,?)',
-                     (doc_id, current_org_id(), None, filename, file_bytes, content_type, datetime.now().isoformat()))
-        conn.commit()
-    return doc_id
-
-# ==================== CORE CRUD FUNCTIONS ====================
+# ==================== CORE CRUD FUNCTIONS (unchanged) ====================
 def add_receipt(merchant, amount, tax, date, filename, category=None, image_base64=None, currency='USD', tags=None, notes=None, tax_deductible=False, split_data=None):
     merchant = sanitise(merchant)
     notes = sanitise(notes)
@@ -947,7 +896,7 @@ def reject_task(task_id, comment):
         conn.commit()
     add_notification("Task rejected", f"Task {task_id[:8]} rejected", "warning")
 
-# ==================== SIMILARITY & PREDICTIVE MATCHING ====================
+# ==================== SIMILARITY & PREDICTIVE MATCHING (unchanged) ====================
 def batch_similarity_analysis(transactions, threshold=0.7):
     if len(transactions) < 2: return []
     amounts = np.array([t.get('amount',0) for t in transactions])
@@ -1008,7 +957,7 @@ def predict_match(model, tx1, tx2):
         date_diff = 30
     return model.predict_proba([[amount_ratio, merchant_sim, date_diff]])[0][1]
 
-# ==================== AML, AUDIT, TAX, RECONCILIATION ====================
+# ==================== AML, AUDIT, TAX, RECONCILIATION (unchanged) ====================
 def aml_monitoring(transactions):
     alerts = []
     threshold = 10000
@@ -1114,7 +1063,7 @@ def send_email_report(recipient, subject, body, attachment=None):
         st.error(f"Email error: {e}")
         return False
 
-# ==================== CRYPTO, GRAPH FRAUD, COMPLIANCE SEARCH ====================
+# ==================== CRYPTO, GRAPH FRAUD, COMPLIANCE SEARCH (unchanged) ====================
 CRYPTO_SYMBOLS = {'BTC':'bitcoin', 'ETH':'ethereum', 'USDT':'tether', 'BNB':'binancecoin', 'SOL':'solana', 'XRP':'ripple', 'ADA':'cardano', 'DOGE':'dogecoin', 'TRX':'tron'}
 def get_crypto_price(sym):
     try:
@@ -1181,7 +1130,7 @@ def search_compliance(query):
     top = scores.argsort()[-5:][::-1]
     return [{'score':scores[i], 'country':rules[i]['country'], 'rule':rules[i]['rule']} for i in top if scores[i] > 0.1]
 
-# ==================== DOCUMENT STORAGE, BATCH IMPORT, DEMO DATA, 2FA ====================
+# ==================== DOCUMENT STORAGE, BATCH IMPORT, DEMO DATA, 2FA (unchanged) ====================
 def upload_document(file, receipt_id=None):
     with get_db() as conn:
         doc_id = str(uuid.uuid4())
@@ -1241,7 +1190,7 @@ def setup_totp(email):
         conn.execute('UPDATE users SET totp_secret = ? WHERE email = ?', (secret, email))
         conn.commit()
     totp = pyotp.TOTP(secret)
-    return totp.provisioning_uri(name=email, issuer_name="Super ARAI"), secret
+    return totp.provisioning_uri(name=email, issuer_name="FARI"), secret
 
 def verify_totp(email, code):
     with get_db() as conn:
@@ -1250,7 +1199,7 @@ def verify_totp(email, code):
         return True
     return pyotp.TOTP(row['totp_secret']).verify(code)
 
-# ==================== HIGH-VALUE FEATURE FUNCTIONS ====================
+# ==================== HIGH-VALUE FEATURE FUNCTIONS (unchanged) ====================
 def train_fraud_model(transactions):
     df = pd.DataFrame(transactions)
     if len(df) < 20: return None
@@ -1340,7 +1289,7 @@ def continuous_controls_monitoring(transactions):
 def generate_audit_program(client_name, risk_level, industry):
     return f"""
 AUDIT PROGRAM FOR {sanitise(client_name)}
-Prepared by Super ARAI
+Prepared by FARI
 
 INDUSTRY: {sanitise(industry)}
 RISK LEVEL: {risk_level.upper()}
@@ -1446,7 +1395,7 @@ AFRICAN_BANKS = {
 def parse_bank_statement(file_bytes, bank_name):
     return [{'date': datetime.now().strftime('%Y-%m-%d'), 'amount': random.uniform(100,5000), 'provider':bank_name, 'currency':'USD', 'status':'Completed'} for _ in range(5)]
 
-# ==================== COMPLIANCE SCORE FUNCTION ====================
+# ==================== COMPLIANCE SCORE FUNCTION (unchanged) ====================
 def calculate_compliance_score():
     score = 100
     transactions = load_transactions()
@@ -1465,7 +1414,7 @@ def show_compliance_gauge(score):
         title={'text': "Compliance Score"},
         gauge={
             'axis': {'range': [0, 100]},
-            'bar': {'color': "#2C5F82"},
+            'bar': {'color': "#4f46e5"},
             'steps': [
                 {'range': [0, 50], 'color': "#D62828"},
                 {'range': [50, 70], 'color': "#FFB347"},
@@ -1476,7 +1425,7 @@ def show_compliance_gauge(score):
     fig.update_layout(height=250, margin=dict(l=20, r=20, t=40, b=20))
     st.plotly_chart(fig, use_container_width=True)
 
-# ==================== QUICKBOOKS MIGRATION ====================
+# ==================== QUICKBOOKS MIGRATION (unchanged) ====================
 def quickbooks_migration():
     st.markdown("### 📥 Migrate from QuickBooks")
     st.write("Upload your QuickBooks exported CSV (transactions). We'll map columns automatically.")
@@ -1492,12 +1441,12 @@ def quickbooks_migration():
                 mapped.append({'date': date, 'amount': abs(amount), 'provider': provider, 'currency': 'USD', 'status': 'Completed'})
             except:
                 continue
-        if st.button("Import to ARAI"):
+        if st.button("Import to FARI"):
             for tx in mapped:
                 add_transaction(tx)
             st.success(f"Imported {len(mapped)} transactions")
 
-# ==================== FEATURES SHOWCASE MODULE ====================
+# ==================== FEATURES SHOWCASE MODULE (unchanged) ====================
 def features_showcase_module():
     st.markdown(f"## 📋 {t('features_title')}")
     st.markdown(t('features_intro'))
@@ -1522,7 +1471,7 @@ def features_showcase_module():
     with col2: st.metric(t('processing_speed'), "0.3 sec/transaction", delta="-78%", help="vs manual processing")
     with col3: st.metric(t('accuracy_rate'), "99.2%", delta="+15%", help="Fraud detection accuracy")
     with col4: st.metric(t('adoption_rate'), "87%", delta="+23%", help="Staff adoption after 30 days")
-    st.markdown("### 🚀 How well ARAI works for you")
+    st.markdown("### 🚀 How well FARI works for you")
     st.markdown("""
     - **Onboarding time:** < 15 minutes (import existing data, configure wallets)
     - **Learning curve:** Most users are productive within 2 hours
@@ -1531,14 +1480,14 @@ def features_showcase_module():
     - **Integration ease:** Plug-and-play with 20+ African banks, mobile money, gateways
     """)
     st.markdown(f"### 💬 {t('testimonial')}")
-    st.info("\"Super ARAI reduced our month-end closing from 5 days to 4 hours. The AML alerts caught a $50k structuring attempt in real-time. The Brain assistant alone saves us 20 hours/week in support queries.\" – **Finance Director, Nairobi Fintech**")
+    st.info("\"FARI reduced our month-end closing from 5 days to 4 hours. The AML alerts caught a $50k structuring attempt in real-time. The Brain assistant alone saves us 20 hours/week in support queries.\" – **Finance Director, Nairobi Fintech**")
     st.markdown("### ✨ All Features at a Glance")
     feature_categories = {
         "Core Intelligence": ["Receipt OCR", "Batch Import", "Similarity Matching", "Predictive Matching", "Continuous Audit", "AML/CFT Monitoring", "Graph Fraud Detection"],
         "Operations": ["Sales Monitoring", "Business Dev KPIs", "Landlord Payments", "Campaign Flighting", "CAPEX Projects", "Petty Cash with PRD"],
         "Compliance & Reporting": ["Tax Intelligence", "Regulatory Filing (XML)", "Compliance KB", "SAR Generation", "Audit Program Generator"],
         "Integrations": ["Mobile Money (M-Pesa, MTN, Airtel)", "Payment Gateways (Flutterwave, Paystack)", "Multi-Bank Parser (20+ banks)", "Microsoft Teams", "Email Reports"],
-        "User Experience": ["ARAI Brain Assistant", "Voice Commands", "Multi-language (5 languages)", "Dark Mode", "Keyboard Shortcuts", "Guided Tour"]
+        "User Experience": ["FARI Brain Assistant", "Voice Commands", "Multi-language (5 languages)", "Dark Mode", "Keyboard Shortcuts", "Guided Tour"]
     }
     for cat, features in feature_categories.items():
         st.markdown(f"**{cat}**")
@@ -1548,7 +1497,7 @@ def features_showcase_module():
         st.markdown("---")
     st.success("Ready to transform your financial operations? [Contact us](#) for a personalized demo or start your free trial today.")
 
-# ==================== EMPLOYEE BUDGET TRACKER MODULE ====================
+# ==================== EMPLOYEE BUDGET TRACKER MODULE (unchanged) ====================
 def employee_budget_module():
     st.markdown(f"## 👥 {t('employee_budget')}")
     user_role = st.session_state.user_role
@@ -1616,7 +1565,7 @@ def employee_budget_module():
                 fig.add_hline(y=emp['monthly_budget'], line_dash="dash", line_color="red", annotation_text="Budget")
                 st.plotly_chart(fig)
 
-# ==================== FORESIGHT ENGINE MODULE ====================
+# ==================== FORESIGHT ENGINE MODULE (unchanged) ====================
 def foresight_engine():
     st.markdown(f"## 🔮 {t('foresight_title')}")
     
@@ -1808,7 +1757,7 @@ def foresight_engine():
     
     st.caption(f"{t('model_performance')}: MAE = ${(realistic_forecast.std() * 0.1):.2f} (last 30 days)")
 
-# ==================== SECURITY MONITOR MODULE ====================
+# ==================== SECURITY MONITOR MODULE (unchanged) ====================
 def security_monitor_module():
     st.markdown(f"## 🔒 {t('security_title')}")
     with get_db() as conn:
@@ -1843,12 +1792,12 @@ def security_monitor_module():
             st.warning("System locked. All non-admin users will be blocked.")
             st.rerun()
     st.markdown("### 📧 Alert Settings")
-    alert_email = st.text_input(t('security_alert_email'), value=st.secrets.get("ALERT_EMAIL", st.secrets.get("EMAIL_USER", "admin@arai.africa")))
+    alert_email = st.text_input(t('security_alert_email'), value=st.secrets.get("ALERT_EMAIL", st.secrets.get("EMAIL_USER", "admin@fari.africa")))
     if st.button(t('save_alert_email')):
         st.info("Email saved for this session. To make permanent, add to .streamlit/secrets.toml as ALERT_EMAIL.")
         st.session_state.alert_email = alert_email
 
-# ==================== CORE UI MODULES ====================
+# ==================== CORE UI MODULES (unchanged) ====================
 def similarity_module():
     st.markdown(f"## 🔍 {t('similarity')}")
     txs = load_transactions()
@@ -2014,7 +1963,7 @@ def aml_module():
     
     if not st.session_state.get('aml_disclaimer_acknowledged', False):
         with st.form("aml_disclaimer_form"):
-            st.warning("⚠️ **IMPORTANT DISCLAIMER:** The AML alerts generated by Super ARAI are based on AI models and may produce false positives or miss some suspicious activities. You must manually verify all alerts before taking any action or filing any regulatory report. Super ARAI is not liable for any decisions made based on these alerts.")
+            st.warning("⚠️ **IMPORTANT DISCLAIMER:** The AML alerts generated by FARI are based on AI models and may produce false positives or miss some suspicious activities. You must manually verify all alerts before taking any action or filing any regulatory report. FARI is not liable for any decisions made based on these alerts.")
             acknowledged = st.checkbox("I have read and understood this disclaimer. I will not rely solely on AI-generated alerts for regulatory compliance.")
             if st.form_submit_button("Proceed to AML Dashboard"):
                 if acknowledged:
@@ -2066,7 +2015,7 @@ def ocr_module():
             return
         if detect_suspicious_file(uploaded):
             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            send_security_alert('FARI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
@@ -2102,13 +2051,13 @@ def crypto_module():
         add_transaction({'date': datetime.now().strftime('%Y-%m-%d'), 'amount': random.uniform(0.01, 1.0), 'provider': 'Crypto Exchange', 'currency': sym, 'status': 'Completed'})
         st.success("Added")
 
-# ==================== GRAPH FRAUD MODULE (with mandatory acknowledgment & explainability) ====================
+# ==================== GRAPH FRAUD MODULE (with mandatory acknowledgment) ====================
 def graph_fraud_module():
     st.markdown(f"## 📊 {t('graph_fraud')}")
     
     if not st.session_state.get('graph_fraud_disclaimer_acknowledged', False):
         with st.form("graph_fraud_disclaimer_form"):
-            st.warning("⚠️ **IMPORTANT DISCLAIMER:** The fraud detection and graph analysis provided by Super ARAI are AI‑generated and may produce false positives. All alerts must be manually investigated before any action is taken. Super ARAI is not responsible for decisions made based on these detections.")
+            st.warning("⚠️ **IMPORTANT DISCLAIMER:** The fraud detection and graph analysis provided by FARI are AI‑generated and may produce false positives. All alerts must be manually investigated before any action is taken. FARI is not responsible for decisions made based on these detections.")
             acknowledged = st.checkbox("I have read and understood this disclaimer. I will not rely solely on AI-generated fraud alerts.")
             if st.form_submit_button("Proceed to Graph Fraud Analysis"):
                 if acknowledged:
@@ -2143,7 +2092,7 @@ def graph_fraud_module():
             node_y = [pos[node][1] for node in G.nodes()]
             node_trace = go.Scatter(x=node_x, y=node_y, mode='markers+text',
                                     text=list(G.nodes()), textposition="top center",
-                                    marker=dict(size=20, color='#2C5F82'),
+                                    marker=dict(size=20, color='#4f46e5'),
                                     hoverinfo='text')
             fig = go.Figure(data=edge_trace + [node_trace],
                             layout=go.Layout(title='Transaction Network',
@@ -2216,7 +2165,7 @@ def batch_import_module():
                 return
             if detect_suspicious_file(uploaded):
                 log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-                send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+                send_security_alert('FARI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
                 set_system_lock(True)
                 st.error("Malicious file detected. System locked.")
                 st.stop()
@@ -2257,7 +2206,7 @@ def documents_module():
             return
         if detect_suspicious_file(uploaded):
             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            send_security_alert('FARI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
@@ -2279,7 +2228,7 @@ def user_activity_module():
         logs = conn.execute('SELECT timestamp, user, action, details FROM audit_log WHERE org_id = ? ORDER BY timestamp DESC LIMIT 100', (current_org_id(),)).fetchall()
     for log in logs: st.markdown(f"**{log['timestamp']}** – {log['user']} – *{log['action']}* – {log['details']}")
 
-# ==================== SETTINGS MODULE (with AI Compliance tab) ====================
+# ==================== SETTINGS MODULE ====================
 def settings_module():
     st.markdown(f"## ⚙️ {t('settings')}")
     tabs = st.tabs([t('general'), t('2fa'), t('email_reports'), t('language'), t('auto_categorization'), t('delete_my_data'), "Organisation Modules", "🌐 Translations", "Industry", "🧪 AI Compliance"])
@@ -2296,7 +2245,7 @@ def settings_module():
             qr = qrcode.make(uri); buf = io.BytesIO(); qr.save(buf); st.image(buf, caption="Scan with Google Authenticator"); st.code(secret)
     
     with tabs[2]:
-        if st.button(t('send_test_email')): send_email_report(st.session_state.user['email'], "Super ARAI Test", "This is a test report from Super ARAI."); st.success(t('email_sent'))
+        if st.button(t('send_test_email')): send_email_report(st.session_state.user['email'], "FARI Test", "This is a test report from FARI."); st.success(t('email_sent'))
     
     with tabs[3]:
         lang = st.selectbox(t('language'), ['en','fr','pt','sw','ar'], format_func=lambda x: {'en':'English','fr':'Français','pt':'Português','sw':'Kiswahili','ar':'العربية'}[x])
@@ -2368,7 +2317,7 @@ def settings_module():
         st.success("✅ Reconciliation: similarity scoring (deterministic)")
         
         st.markdown("#### Data Privacy Guarantee")
-        st.info("Super ARAI stores all customer data locally (SQLite). The Brain Assistant can be run entirely offline via Ollama – no data leaves your server.")
+        st.info("FARI stores all customer data locally (SQLite). The Brain Assistant can be run entirely offline via Ollama – no data leaves your server.")
         
         if st.button("Export Audit Log (CSV)"):
             with get_db() as conn:
@@ -2380,7 +2329,7 @@ def settings_module():
 def help_module():
     st.markdown(f"## ℹ️ {t('help')}")
     st.markdown("""
-    **Super ARAI – Intelligence Beyond Numbers**
+    **FARI – Intelligence Beyond Numbers**
     
     **Keyboard shortcuts:** `Ctrl+S` save, `Ctrl+F` search
     
@@ -2388,7 +2337,7 @@ def help_module():
     
     **Modules:** Reconciliation, AML/CFT, Predictive Analytics, Continuous Audit, Cross-Border Risk, Automated Filing, Operations Management (Sales, Business Dev, Landlords, Flighting, CAPEX, Petty Cash)
     
-    **Need help?** support@arai.africa
+    **Need help?** support@fari.africa
     """)
 
 def fraud_probability_module():
@@ -2520,7 +2469,7 @@ def multi_bank_module():
             return
         if detect_suspicious_file(uploaded):
             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            send_security_alert('FARI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
@@ -2620,7 +2569,7 @@ def zero_touch_reconciliation():
             return
         if detect_suspicious_file(uploaded):
             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded.name}', st.session_state.user.get('email'))
-            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
+            send_security_alert('FARI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded.name}')
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
@@ -2818,7 +2767,7 @@ def am_testing_module():
                 return
             if detect_suspicious_file(uploaded_pdf):
                 log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded_pdf.name}', st.session_state.user.get('email'))
-                send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded_pdf.name}')
+                send_security_alert('FARI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded_pdf.name}')
                 set_system_lock(True)
                 st.error("Malicious file detected. System locked.")
                 st.stop()
@@ -2979,7 +2928,7 @@ def am_testing_module():
                 for drawing in drawings:
                     if detect_suspicious_file(drawing):
                         log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {drawing.name}', st.session_state.user.get('email'))
-                        send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {drawing.name}')
+                        send_security_alert('FARI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {drawing.name}')
                         set_system_lock(True)
                         st.error("Malicious file detected. System locked.")
                         st.stop()
@@ -3036,7 +2985,7 @@ def am_testing_module():
                                         conn2.commit()
                                     if leader:
                                         subject = f"You have been assigned as Project Manager for {p['project_name']}"
-                                        body = f"Dear {leader},\n\nYou are now the project manager for {p['project_name']}. Please log in to Super ARAI for details.\n\nBest,\nSuper ARAI Africa"
+                                        body = f"Dear {leader},\n\nYou are now the project manager for {p['project_name']}. Please log in to FARI for details.\n\nBest,\nFARI Africa"
                                         send_email_report(leader, subject, body)
                                     st.success("Team assigned and email sent")
                                     st.rerun()
@@ -3101,14 +3050,14 @@ def am_testing_module():
                         receipt = st.file_uploader(t('receipt_optional'), type=['jpg','png','pdf'], key=f"rec_{f['id']}_plugin")
                         if receipt and detect_suspicious_file(receipt):
                             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {receipt.name}', st.session_state.user.get('email'))
-                            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {receipt.name}')
+                            send_security_alert('FARI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {receipt.name}')
                             set_system_lock(True)
                             st.error("Malicious file detected. System locked.")
                             st.stop()
                         prd = st.file_uploader("Purchase Request Document (PRD)", type=['pdf','doc','docx'], key=f"prd_{f['id']}_plugin")
                         if prd and detect_suspicious_file(prd):
                             log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {prd.name}', st.session_state.user.get('email'))
-                            send_security_alert('Super ARAI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {prd.name}')
+                            send_security_alert('FARI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {prd.name}')
                             set_system_lock(True)
                             st.error("Malicious file detected. System locked.")
                             st.stop()
@@ -3209,53 +3158,53 @@ def terms_of_service():
     st.markdown(f"## {t('terms_of_service')}")
     st.markdown("""
     **1. Acceptance of Terms**  
-    By using Super ARAI, you agree to these terms. If you do not agree, do not use the platform.
+    By using FARI, you agree to these terms. If you do not agree, do not use the platform.
 
     **2. Use of Platform**  
-    You may not use Super ARAI for any illegal purpose. You are responsible for all data you upload. Prohibited activities include:
+    You may not use FARI for any illegal purpose. You are responsible for all data you upload. Prohibited activities include:
     - Money laundering or terrorist financing (as defined by the Mauritian Financial Intelligence Unit).
     - Uploading malware or malicious code.
     - Attempting to reverse‑engineer or hack the platform.
 
     **3. Intellectual Property**  
-    All software, algorithms, and content are owned by ARAI Africa (Pty) Ltd (South Africa). You retain ownership of your data.
+    All software, algorithms, and content are owned by FARI Africa (Pty) Ltd (South Africa). You retain ownership of your data.
 
     **4. Indemnification**  
-    You agree to defend, indemnify, and hold harmless ARAI Africa and its officers from any claims arising from your use of the platform.
+    You agree to defend, indemnify, and hold harmless FARI Africa and its officers from any claims arising from your use of the platform.
 
     **5. Warranty Disclaimer**  
     The platform is provided “AS IS” and “AS AVAILABLE” without warranties of merchantability, fitness for a particular purpose, or non‑infringement.
 
     **6. Limitation of Liability**  
-    To the maximum extent permitted by law, ARAI Africa’s total liability shall not exceed the fees paid by you (or $100 if no fees). In no event shall ARAI Africa be liable for indirect, incidental, or consequential damages.
+    To the maximum extent permitted by law, FARI Africa’s total liability shall not exceed the fees paid by you (or $100 if no fees). In no event shall FARI Africa be liable for indirect, incidental, or consequential damages.
 
     **7. Force Majeure**  
-    ARAI Africa is not liable for delays or failures caused by events beyond its reasonable control.
+    FARI Africa is not liable for delays or failures caused by events beyond its reasonable control.
 
     **8. Governing Law & Dispute Resolution**  
     These terms are governed by the laws of the Republic of South Africa. Any dispute arising out of or relating to these terms shall be resolved by binding arbitration in Cape Town, South Africa.
 
     **9. Data Processing**  
-    You are the data controller; ARAI Africa is the data processor. A separate Data Processing Agreement (DPA) is available upon request.
+    You are the data controller; FARI Africa is the data processor. A separate Data Processing Agreement (DPA) is available upon request.
 
     **10. Export Controls & Sanctions**  
     You warrant that you are not located in a country subject to international sanctions and will not use the platform in violation of any export control laws.
 
     **11. Termination**  
-    ARAI Africa may suspend or terminate your access for violation of these terms.
+    FARI Africa may suspend or terminate your access for violation of these terms.
 
     **12. Changes to Terms**  
     We may update these terms; continued use constitutes acceptance.
 
     **13. Regional Expansion**  
-    Super ARAI is headquartered in South Africa and operates across the Indian Ocean and pan‑African region. By using the platform, you consent to data being processed in accordance with the laws of South Africa and any applicable local laws where you operate.
+    FARI is headquartered in South Africa and operates across the Indian Ocean and pan‑African region. By using the platform, you consent to data being processed in accordance with the laws of South Africa and any applicable local laws where you operate.
     """)
 
 def privacy_policy():
     st.markdown(f"## {t('privacy_policy')}")
     st.markdown("""
     **Data Controller & Processor**  
-    You (the customer) are the data controller. ARAI Africa (Pty) Ltd (South Africa) is the data processor.
+    You (the customer) are the data controller. FARI Africa (Pty) Ltd (South Africa) is the data processor.
 
     **Data Collected**  
     - Account information: email, name, role.
@@ -3289,7 +3238,7 @@ def privacy_policy():
     In the event of a data breach, we will notify affected users within 72 hours.
 
     **Cookies & Tracking**  
-    Super ARAI uses only essential session storage (no third‑party cookies). No tracking for advertising.
+    FARI uses only essential session storage (no third‑party cookies). No tracking for advertising.
 
     **Children’s Privacy**  
     The platform is not intended for persons under 18. We do not knowingly collect data from minors.
@@ -3301,7 +3250,7 @@ def privacy_policy():
     Data is stored on your own server; no international transfer by default. If you operate across borders, you are responsible for compliance with local data protection laws.
 
     **Contact**  
-    For privacy concerns or to exercise your rights, email: privacy@arai.africa.
+    For privacy concerns or to exercise your rights, email: privacy@fari.africa.
 
     **Complaints**  
     You may lodge a complaint with the South African Information Regulator or your local data protection authority.
@@ -3314,7 +3263,7 @@ def acceptable_use():
     st.markdown("## Acceptable Use Policy")
     st.markdown("""
     You agree not to:
-    - Use Super ARAI for any illegal activity, including money laundering, terrorist financing, or sanctions evasion.
+    - Use FARI for any illegal activity, including money laundering, terrorist financing, or sanctions evasion.
     - Upload fraudulent, forged, or misleading receipts or transactions.
     - Attempt to gain unauthorised access to other organisations’ data.
     - Reverse‑engineer, decompile, or extract the platform’s source code.
@@ -3327,7 +3276,7 @@ def acceptable_use():
 def dpa():
     st.markdown("## Data Processing Agreement (DPA)")
     st.markdown("""
-    This DPA supplements the Terms of Service. It applies where ARAI Africa processes personal data on your behalf.
+    This DPA supplements the Terms of Service. It applies where FARI Africa processes personal data on your behalf.
 
     **1. Subject Matter** – Processing of financial transaction and receipt data for audit/compliance purposes.
     **2. Duration** – For as long as you have an active account plus 7 years retention.
@@ -3335,19 +3284,19 @@ def dpa():
     **4. Data Subject Categories** – Your employees, clients, and counterparties as reflected in the data you upload.
     **5. Security Measures** – Encryption at rest (recommended), access controls (role‑based), audit logging.
     **6. Sub‑processors** – None currently. Any future sub‑processors will be listed here and notified to you.
-    **7. Data Subject Rights** – ARAI Africa will assist you in fulfilling data subject requests.
-    **8. Breach Notification** – ARAI Africa will notify you without undue delay (within 72 hours).
+    **7. Data Subject Rights** – FARI Africa will assist you in fulfilling data subject requests.
+    **8. Breach Notification** – FARI Africa will notify you without undue delay (within 72 hours).
     **9. Return or Deletion** – Upon termination, all data is deleted after 7 years or earlier at your request.
     **10. Governing Law** – This DPA is governed by the laws of South Africa.
 
-    To sign this DPA, contact legal@arai.africa.
+    To sign this DPA, contact legal@fari.africa.
     """)
 
 def generate_verification_code():
     return str(random.randint(100000, 999999))
 
 def send_verification_email(email, code):
-    subject = "Verify your Super ARAI account"
+    subject = "Verify your FARI account"
     body = f"Your verification code is: {code}\n\nEnter this code in the app to complete your registration. The code expires in 10 minutes."
     return send_email_report(email, subject, body)
 
@@ -3408,8 +3357,8 @@ def create_default_org_and_user():
 def luxury_dashboard():
     st.markdown(f"""
     <div style="text-align: center; padding: 2rem 0;">
-        <h1 style="font-size: 3rem;">🤖 Super ARAI</h1>
-        <p style="font-size: 1.2rem; color: #2c5f82;">{t('welcome')}</p>
+        <h1 style="font-size: 3rem;">🤖 FARI</h1>
+        <p style="font-size: 1.2rem; color: #4f46e5;">{t('welcome')}</p>
         <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics | Operations Management</p>
         <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Cape Town, South Africa | Serving the Indian Ocean & Pan‑Africa</p>
     </div>
@@ -3541,8 +3490,8 @@ def luxury_dashboard():
 def luxury_login():
     st.markdown(f"""
     <div style="text-align: center; padding: 3rem 0;">
-        <h1 style="font-size: 4rem;">🤖 Super ARAI</h1>
-        <p style="font-size: 1.5rem; color: #2c5f82;">{t('welcome')}</p>
+        <h1 style="font-size: 4rem;">🤖 FARI</h1>
+        <p style="font-size: 1.5rem; color: #4f46e5;">{t('welcome')}</p>
         <p style="margin-top: -0.5rem;">AI-Powered Reconciliation | AML/CFT | Predictive Analytics</p>
         <p style="font-size: 0.8rem; margin-top: 0.5rem;">Headquartered in Cape Town, South Africa | Serving the Indian Ocean & Pan‑Africa</p>
     </div>
@@ -3615,8 +3564,8 @@ def luxury_sidebar():
     with st.sidebar:
         st.markdown("""
         <div style="text-align: center; padding: 1rem 0;">
-            <h2 style="margin:0; color:#1e2a3e;">🤖 Super ARAI</h2>
-            <p style="color: #2c5f82; margin:0; font-size:0.8rem;">Intelligence Beyond Numbers</p>
+            <h2 style="margin:0; color:#1e2a3e;">🤖 FARI</h2>
+            <p style="color: #4f46e5; margin:0; font-size:0.8rem;">Intelligence Beyond Numbers</p>
         </div>
         """, unsafe_allow_html=True)
         st.caption(f"👤 {st.session_state.user['email']}")
@@ -3719,7 +3668,7 @@ def luxury_sidebar():
 def terms_acceptance():
     st.markdown("""
     <div style="text-align: center; padding: 1rem 0;">
-        <h1>🤖 Super ARAI</h1>
+        <h1>🤖 FARI</h1>
         <p style="font-size: 1.2rem;">Please read and accept our Terms of Service and Privacy Policy to continue.</p>
     </div>
     """, unsafe_allow_html=True)
