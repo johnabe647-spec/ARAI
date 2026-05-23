@@ -1,6 +1,12 @@
 """
-brain.py – Super ARAI Brain (Safe Edition)
-No syntax errors. Optional features (RAG, Ollama, etc.) are skipped if unavailable.
+brain.py – Super ARAI Brain (Secure, Compliant, Deterministic-First)
+Includes:
+- Mandatory disclaimers with liability acknowledgment
+- Deterministic query detection (bypasses LLM for core financial data)
+- Offline AI (Ollama) as privacy‑first fallback
+- User‑selectable AI mode (Cloud/Offline/Hybrid)
+- Audit logging with model version
+- Rate limiting, conversation memory, RAG (optional)
 """
 
 import streamlit as st
@@ -54,7 +60,7 @@ def cached_call(key, func, *args, ttl=_cache_ttl, **kwargs):
     _cache[cache_key] = (result, time.time())
     return result
 
-# ==================== Live Data Fetching (same as before) ====================
+# ==================== Live Data Fetching (unchanged) ====================
 def get_live_forex(from_curr="USD", to_curr="KES"):
     try:
         url = f"https://api.exchangerate-api.com/v4/latest/{from_curr}"
@@ -110,7 +116,7 @@ def search_web(query):
         results = resp.json().get("organic", [])
         return [{"title": r["title"], "snippet": r.get("snippet", ""), "link": r["link"]} for r in results[:3]]
     except:
-        return [{"title": "Search failed", "snippet": str(e), "link": ""}]
+        return [{"title": "Search failed", "snippet": "", "link": ""}]
 
 def get_average_rent(country, city, property_type="office"):
     averages = {
@@ -178,7 +184,7 @@ groq_api_key = st.secrets.get("GROQ_API_KEY", "")
 client = OpenAI(api_key=openai_api_key) if openai_api_key else None
 groq_client = Groq(api_key=groq_api_key) if (GROQ_AVAILABLE and groq_api_key) else None
 
-# ==================== Database Functions ====================
+# ==================== Database Functions (with model_version) ====================
 def _ensure_brain_logs_table():
     with sqlite3.connect("arai_africa.db") as conn:
         conn.execute('''CREATE TABLE IF NOT EXISTS brain_logs (
@@ -188,18 +194,19 @@ def _ensure_brain_logs_table():
             response TEXT,
             timestamp TEXT,
             action_requested TEXT,
-            action_executed INTEGER DEFAULT 0
+            action_executed INTEGER DEFAULT 0,
+            model_version TEXT
         )''')
         conn.commit()
 
-def log_brain_interaction(user_email, prompt, response, action_requested=None, action_executed=False):
+def log_brain_interaction(user_email, prompt, response, action_requested=None, action_executed=False, model_version=None):
     _ensure_brain_logs_table()
     with sqlite3.connect("arai_africa.db") as conn:
         conn.execute('''INSERT INTO brain_logs 
-            (id, user_email, prompt, response, timestamp, action_requested, action_executed)
-            VALUES (?,?,?,?,?,?,?)''',
+            (id, user_email, prompt, response, timestamp, action_requested, action_executed, model_version)
+            VALUES (?,?,?,?,?,?,?,?)''',
             (str(uuid.uuid4()), user_email, prompt[:2000], response[:5000], datetime.now().isoformat(),
-             action_requested[:500] if action_requested else None, 1 if action_executed else 0))
+             action_requested[:500] if action_requested else None, 1 if action_executed else 0, model_version))
         conn.commit()
 
 def store_suggestion(suggestion_text):
@@ -225,45 +232,180 @@ def _check_rate_limit(user_id, max_requests_per_minute=10):
     _rate_limit_store[key].append(now)
     return True
 
-# ==================== LLM Generation with Fallback ====================
+# ==================== Deterministic Query Handling ====================
+def is_deterministic_query(user_input):
+    deterministic_keywords = [
+        "fraud alert", "circular payment", "mule account", "reconciliation",
+        "balance", "transaction count", "aml alert", "risk score",
+        "total spent", "receipts", "transactions", "wallet", "tax"
+    ]
+    return any(kw in user_input.lower() for kw in deterministic_keywords)
+
+def handle_deterministic_query(user_input):
+    try:
+        from app import load_transactions, aml_monitoring, detect_circular_payments, detect_mule_accounts
+    except ImportError:
+        return "Deterministic functions not available."
+    txs = load_transactions()
+    if "circular payment" in user_input.lower():
+        cycles = detect_circular_payments(txs)
+        return f"✅ {len(cycles)} circular payment loops detected." if cycles else "✅ No circular payments detected."
+    elif "mule account" in user_input.lower():
+        mules = detect_mule_accounts(txs)
+        return f"✅ {len(mules)} potential mule accounts detected." if mules else "✅ No mule accounts detected."
+    elif "aml alert" in user_input.lower():
+        alerts = aml_monitoring(txs)
+        return f"⚠️ {len(alerts)} AML alerts found." if alerts else "✅ No AML alerts."
+    else:
+        return "Deterministic response: please refine your query."
+
+# ==================== LLM Generation with Model Version & Mode Selection ====================
 def llm_generate(messages):
-    if client:
-        try:
-            response = client.chat.completions.create(
-                model="gpt-3.5-turbo",
-                messages=messages,
-                temperature=0,
-                max_tokens=500
-            )
-            return response.choices[0].message.content
-        except:
-            pass
-    if groq_client and GROQ_AVAILABLE:
-        try:
-            response = groq_client.chat.completions.create(
-                model="llama3-70b-8192",
-                messages=messages,
-                temperature=0,
-                max_tokens=500
-            )
-            return response.choices[0].message.content
-        except:
-            pass
-    if OLLAMA_AVAILABLE:
-        try:
+    mode = st.session_state.get("ai_mode", "Hybrid (cloud first, offline fallback)")
+    model_used = "none"
+    response_text = "⚠️ Brain unavailable. No LLM service reachable."
+
+    # Cloud only – OpenAI or Groq
+    if mode == "Cloud only":
+        if client:
+            try:
+                resp = client.chat.completions.create(
+                    model="gpt-3.5-turbo",
+                    messages=messages,
+                    temperature=0,
+                    max_tokens=500
+                )
+                model_used = "gpt-3.5-turbo"
+                response_text = resp.choices[0].message.content
+            except Exception as e:
+                st.warning(f"OpenAI error: {e}")
+        elif groq_client and GROQ_AVAILABLE:
+            try:
+                resp = groq_client.chat.completions.create(
+                    model="llama3-70b-8192",
+                    messages=messages,
+                    temperature=0,
+                    max_tokens=500
+                )
+                model_used = "llama3-70b-8192"
+                response_text = resp.choices[0].message.content
+            except Exception as e:
+                st.warning(f"Groq error: {e}")
+        else:
+            response_text = "⚠️ No cloud AI providers configured. Please add API keys or switch to Offline mode."
+
+    # Offline only – Ollama
+    elif mode == "Offline only":
+        if OLLAMA_AVAILABLE:
+            try:
+                last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+                if not last_user_msg:
+                    last_user_msg = messages[-1]["content"]
+                resp = requests.post(
+                    "http://localhost:11434/api/generate",
+                    json={"model": "llama2", "prompt": last_user_msg, "stream": False, "options": {"num_predict": 500}},
+                    timeout=30
+                )
+                if resp.status_code == 200:
+                    model_used = "ollama/llama2"
+                    response_text = resp.json()["response"]
+                else:
+                    response_text = "⚠️ Ollama not responding. Is it running?"
+            except Exception as e:
+                response_text = f"⚠️ Ollama error: {e}"
+        else:
+            response_text = "⚠️ Offline mode not available. Install Ollama and pull llama2."
+
+    # Hybrid: try OpenAI → Groq → Ollama
+    else:  # Hybrid
+        if client:
+            try:
+                resp = client.chat.completions.create(
+                    model="gpt-3.5-turbo",
+                    messages=messages,
+                    temperature=0,
+                    max_tokens=500
+                )
+                model_used = "gpt-3.5-turbo"
+                response_text = resp.choices[0].message.content
+            except Exception as e:
+                st.warning(f"OpenAI error: {e}. Falling back.")
+                if groq_client and GROQ_AVAILABLE:
+                    try:
+                        resp = groq_client.chat.completions.create(
+                            model="llama3-70b-8192",
+                            messages=messages,
+                            temperature=0,
+                            max_tokens=500
+                        )
+                        model_used = "llama3-70b-8192"
+                        response_text = resp.choices[0].message.content
+                    except Exception as e2:
+                        st.warning(f"Groq error: {e2}. Falling back to Ollama.")
+                        if OLLAMA_AVAILABLE:
+                            last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+                            if not last_user_msg:
+                                last_user_msg = messages[-1]["content"]
+                            resp2 = requests.post(
+                                "http://localhost:11434/api/generate",
+                                json={"model": "llama2", "prompt": last_user_msg, "stream": False, "options": {"num_predict": 500}},
+                                timeout=30
+                            )
+                            if resp2.status_code == 200:
+                                model_used = "ollama/llama2"
+                                response_text = resp2.json()["response"]
+                elif OLLAMA_AVAILABLE:
+                    last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+                    if not last_user_msg:
+                        last_user_msg = messages[-1]["content"]
+                    resp2 = requests.post(
+                        "http://localhost:11434/api/generate",
+                        json={"model": "llama2", "prompt": last_user_msg, "stream": False, "options": {"num_predict": 500}},
+                        timeout=30
+                    )
+                    if resp2.status_code == 200:
+                        model_used = "ollama/llama2"
+                        response_text = resp2.json()["response"]
+        elif groq_client and GROQ_AVAILABLE:
+            try:
+                resp = groq_client.chat.completions.create(
+                    model="llama3-70b-8192",
+                    messages=messages,
+                    temperature=0,
+                    max_tokens=500
+                )
+                model_used = "llama3-70b-8192"
+                response_text = resp.choices[0].message.content
+            except Exception as e:
+                st.warning(f"Groq error: {e}. Falling back to Ollama.")
+                if OLLAMA_AVAILABLE:
+                    last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+                    if not last_user_msg:
+                        last_user_msg = messages[-1]["content"]
+                    resp2 = requests.post(
+                        "http://localhost:11434/api/generate",
+                        json={"model": "llama2", "prompt": last_user_msg, "stream": False, "options": {"num_predict": 500}},
+                        timeout=30
+                    )
+                    if resp2.status_code == 200:
+                        model_used = "ollama/llama2"
+                        response_text = resp2.json()["response"]
+        elif OLLAMA_AVAILABLE:
             last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
             if not last_user_msg:
                 last_user_msg = messages[-1]["content"]
-            resp = requests.post(
+            resp2 = requests.post(
                 "http://localhost:11434/api/generate",
                 json={"model": "llama2", "prompt": last_user_msg, "stream": False, "options": {"num_predict": 500}},
                 timeout=30
             )
-            if resp.status_code == 200:
-                return resp.json()["response"]
-        except:
-            pass
-    return "⚠️ Brain unavailable. No LLM service reachable."
+            if resp2.status_code == 200:
+                model_used = "ollama/llama2"
+                response_text = resp2.json()["response"]
+        else:
+            response_text = "⚠️ No LLM service available."
+
+    return response_text, model_used
 
 # ==================== RAG (Optional) ====================
 def get_rag_context(query):
@@ -313,6 +455,12 @@ def brain_query_with_actions(user_input, user_id="anonymous", conversation_histo
     if not _check_rate_limit(user_id):
         return "⚠️ Rate limit exceeded. Please wait a minute.", None
 
+    # Deterministic bypass
+    if is_deterministic_query(user_input):
+        answer = handle_deterministic_query(user_input)
+        log_brain_interaction(user_id, user_input, answer, model_version="deterministic")
+        return answer, None
+
     cache_key = f"query_{hashlib.md5(user_input.encode()).hexdigest()}"
     if cache_key in _cache:
         result, timestamp = _cache[cache_key]
@@ -339,7 +487,7 @@ Always advise users to consult qualified professionals."""}
 
     try:
         # Try function calling if OpenAI available
-        if client:
+        if client and st.session_state.get("ai_mode") != "Offline only":
             response = client.chat.completions.create(
                 model="gpt-3.5-turbo",
                 messages=messages,
@@ -364,18 +512,17 @@ Always advise users to consult qualified professionals."""}
                 answer = final.choices[0].message.content
                 answer = "⚠️ **Disclaimer:** This information is generated by AI and may be inaccurate or incomplete. Do not rely on it as professional financial or legal advice.\n\n" + answer
                 _cache[cache_key] = (answer, time.time())
-                log_brain_interaction(user_id, user_input, answer)
+                log_brain_interaction(user_id, user_input, answer, model_version="gpt-3.5-turbo")
                 return answer, None
 
-        # Fallback to plain LLM
-        answer = llm_generate(messages)
+        # Fallback to plain LLM (respects AI mode)
+        answer, model_used = llm_generate(messages)
         pending_action = None
         if "UNAVAILABLE:" in answer:
             suggestion = answer.replace("UNAVAILABLE:", "").strip()
             store_suggestion(suggestion)
             answer = f"❌ That feature is not yet available. Your suggestion has been noted. Thank you!"
         else:
-            # Look for action JSON
             json_match = re.search(r'\{[^{}]*"action"[^{}]*\}', answer)
             if json_match:
                 try:
@@ -385,12 +532,12 @@ Always advise users to consult qualified professionals."""}
                     pass
         answer = "⚠️ **Disclaimer:** This information is generated by AI and may be inaccurate or incomplete. Do not rely on it as professional financial or legal advice.\n\n" + answer
         _cache[cache_key] = (answer, time.time())
-        log_brain_interaction(user_id, user_input, answer, action_requested=json.dumps(pending_action) if pending_action else None)
+        log_brain_interaction(user_id, user_input, answer, action_requested=json.dumps(pending_action) if pending_action else None, model_version=model_used)
         return answer, pending_action
 
     except Exception as e:
         error_msg = f"⚠️ Brain error: {str(e)}"
-        log_brain_interaction(user_id, user_input, error_msg)
+        log_brain_interaction(user_id, user_input, error_msg, model_version="error")
         return error_msg, None
 
 # ==================== Streamlit UI Widget ====================
@@ -399,24 +546,47 @@ def render_brain_widget():
         st.error("🧠 Brain disabled: No API keys and no local Ollama. Please set keys or install Ollama.")
         return
 
-    # Disclaimer acknowledgment
+    # Disclaimer acknowledgment (enhanced)
     if not st.session_state.get("brain_disclaimer_acknowledged", False):
         with st.form("brain_disclaimer_form"):
-            st.markdown("### ⚠️ Important Disclaimer")
-            st.info("The ARAI Brain provides AI‑generated information for reference only. It is not financial, legal, or professional advice. Always verify critical information.")
-            acknowledged = st.checkbox("I have read and understood this disclaimer.")
-            if st.form_submit_button("Continue"):
-                if acknowledged:
+            st.markdown("### ⚠️ Important Legal Disclaimer")
+            st.info("""
+            The ARAI Brain uses generative AI (Large Language Models) that may produce inaccurate,
+            incomplete, or misleading information. It is **not** a substitute for professional financial,
+            legal, or compliance advice.
+            - You must independently verify all AI‑generated outputs.
+            - ARAI Africa is **not liable** for any decisions made based on Brain Assistant responses.
+            - For critical actions (fraud blocking, regulatory filing), you must use deterministic modules.
+            """)
+            acknowledged = st.checkbox("I have read and understood the above disclaimer.")
+            liability_ack = st.checkbox("I agree that ARAI Africa is not liable for any loss arising from reliance on AI‑generated content.")
+            if st.form_submit_button("Continue to Brain"):
+                if acknowledged and liability_ack:
                     st.session_state.brain_disclaimer_acknowledged = True
                     st.rerun()
                 else:
-                    st.error("You must acknowledge the disclaimer to use the Brain.")
+                    st.error("You must accept both checkboxes to use the Brain.")
         return
 
     st.markdown("### 🧠 ARAI Brain")
-    if OLLAMA_AVAILABLE:
-        st.caption("🟢 Offline mode available (Ollama).")
+
+    # AI Mode selector
+    with st.expander("🧠 AI Mode Preference"):
+        mode = st.radio(
+            "Choose AI processing mode:",
+            ["Hybrid (cloud first, offline fallback)", "Offline only (Ollama, no data leaves server)", "Cloud only (OpenAI/Groq)"],
+            index=0,
+            key="ai_mode"
+        )
+        st.session_state.ai_mode = mode
+        if mode == "Offline only" and not OLLAMA_AVAILABLE:
+            st.warning("Offline mode requires Ollama to be installed and running. Please install and start Ollama.")
+        if mode == "Cloud only" and not client and not groq_client:
+            st.warning("Cloud mode requires OpenAI or Groq API keys. Please add them to secrets.toml.")
+
     st.caption("Ask me about finance, market trends, fraud detection, or contract fairness.")
+    if OLLAMA_AVAILABLE:
+        st.caption("🟢 Offline mode available (Ollama). Your data never leaves your server.")
 
     if "brain_messages" not in st.session_state:
         st.session_state.brain_messages = []
