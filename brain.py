@@ -1,5 +1,5 @@
 """
-brain.py – Super ARAI Brain (Trust‑First Edition)
+brain.py – Super FARI Brain (Trust‑First Edition)
 Includes:
 - Deterministic bypass for core financial queries
 - Confidence scores for every response
@@ -62,7 +62,7 @@ def cached_call(key, func, *args, ttl=_cache_ttl, **kwargs):
     _cache[cache_key] = (result, time.time())
     return result
 
-# ==================== Live Data Fetching (unchanged) ====================
+# ==================== Live Data Fetching ====================
 def get_live_forex(from_curr="USD", to_curr="KES"):
     try:
         url = f"https://api.exchangerate-api.com/v4/latest/{from_curr}"
@@ -186,7 +186,7 @@ groq_api_key = st.secrets.get("GROQ_API_KEY", "")
 client = OpenAI(api_key=openai_api_key) if openai_api_key else None
 groq_client = Groq(api_key=groq_api_key) if (GROQ_AVAILABLE and groq_api_key) else None
 
-# ==================== Database Functions (with model_version) ====================
+# ==================== Database Functions ====================
 def _ensure_brain_logs_table():
     with sqlite3.connect("arai_africa.db") as conn:
         conn.execute('''CREATE TABLE IF NOT EXISTS brain_logs (
@@ -268,7 +268,6 @@ def llm_generate(messages):
     model_used = "none"
     response_text = "⚠️ Brain unavailable. No LLM service reachable."
 
-    # Cloud only – OpenAI or Groq
     if mode == "Cloud only":
         if client:
             try:
@@ -297,7 +296,6 @@ def llm_generate(messages):
         else:
             response_text = "⚠️ No cloud AI providers configured. Please add API keys or switch to Offline mode."
 
-    # Offline only – Ollama
     elif mode == "Offline only":
         if OLLAMA_AVAILABLE:
             try:
@@ -319,7 +317,6 @@ def llm_generate(messages):
         else:
             response_text = "⚠️ Offline mode not available. Install Ollama and pull llama2."
 
-    # Hybrid: try OpenAI → Groq → Ollama
     else:  # Hybrid
         if client:
             try:
@@ -441,9 +438,7 @@ def execute_action(action_name, params=None):
         tax = float(params.get("tax", 0))
         date = params.get("date", datetime.now().strftime('%Y-%m-%d'))
         currency = params.get("currency", "USD")
-        # High‑value check (optional)
         if amount > 10000:
-            # In a full implementation, store pending approval. For now, return warning.
             return f"⚠️ High‑value receipt (${amount}) requires manager approval. Action not executed automatically."
         try:
             receipt_id = add_receipt(merchant, amount, tax, date, "brain_entry", currency=currency)
@@ -462,7 +457,6 @@ def brain_query_with_actions(user_input, user_id="anonymous", conversation_histo
     if not _check_rate_limit(user_id):
         return "⚠️ Rate limit exceeded. Please wait a minute.", None
 
-    # Deterministic bypass
     if is_deterministic_query(user_input):
         answer = handle_deterministic_query(user_input)
         confidence = 100
@@ -477,7 +471,7 @@ def brain_query_with_actions(user_input, user_id="anonymous", conversation_histo
             return result, None
 
     messages = [
-        {"role": "system", "content": """You are ARAI Brain, a financial assistant for African businesses. 
+        {"role": "system", "content": """You are FARI Brain, a financial assistant for African businesses. 
 You can answer questions, perform actions, or suggest missing features. 
 If asked for something not available, respond with: "UNAVAILABLE: explanation".
 If you need to propose an action, output JSON: {"action": "add_receipt", "params": {...}} or {"action": "run_aml", "params": {}}.
@@ -489,13 +483,11 @@ Always advise users to consult qualified professionals."""}
         messages.extend(conversation_history[-6:])
     messages.append({"role": "user", "content": user_input})
 
-    # RAG context (optional)
     rag_context = get_rag_context(user_input)
     if rag_context:
         messages[0]["content"] += f"\n\nRelevant context:\n{rag_context}"
 
     try:
-        # Try function calling if OpenAI available
         if client and st.session_state.get("ai_mode") != "Offline only":
             response = client.chat.completions.create(
                 model="gpt-3.5-turbo",
@@ -519,13 +511,12 @@ Always advise users to consult qualified professionals."""}
                         })
                 final = client.chat.completions.create(model="gpt-3.5-turbo", messages=messages)
                 answer = final.choices[0].message.content
-                confidence = 95  # high confidence for tool‑mediated answers
+                confidence = 95
                 answer = f"🔍 **Confidence: {confidence}%** (AI analysis)\n\n{answer}"
                 _cache[cache_key] = (answer, time.time())
                 log_brain_interaction(user_id, user_input, answer, model_version="gpt-3.5-turbo", confidence=confidence)
                 return answer, None
 
-        # Fallback to plain LLM (respects AI mode)
         answer, model_used = llm_generate(messages)
         confidence = random.randint(70, 90) if model_used != "deterministic" else 100
         pending_action = None
@@ -533,7 +524,7 @@ Always advise users to consult qualified professionals."""}
             suggestion = answer.replace("UNAVAILABLE:", "").strip()
             store_suggestion(suggestion)
             answer = f"❌ That feature is not yet available. Your suggestion has been noted. Thank you!"
-            confidence = 100  # factual response
+            confidence = 100
         else:
             json_match = re.search(r'\{[^{}]*"action"[^{}]*\}', answer)
             if json_match:
@@ -542,7 +533,6 @@ Always advise users to consult qualified professionals."""}
                     answer = re.sub(r'\n*\{[^{}]*"action"[^{}]*\}\n*', '', answer).strip()
                 except:
                     pass
-        # Prepend confidence and disclaimer
         answer = f"🔍 **Confidence: {confidence}%** (AI generated)\n\n{answer}"
         _cache[cache_key] = (answer, time.time())
         log_brain_interaction(user_id, user_input, answer, action_requested=json.dumps(pending_action) if pending_action else None, model_version=model_used, confidence=confidence)
@@ -559,7 +549,6 @@ def render_brain_widget():
         st.error("🧠 Brain disabled: No API keys and no local Ollama. Please set keys or install Ollama.")
         return
 
-    # Enhanced disclaimer (trust‑building, not just legal)
     if not st.session_state.get("brain_disclaimer_acknowledged", False):
         with st.form("brain_disclaimer_form"):
             st.markdown("### 🧠 How the Brain Works")
@@ -584,9 +573,8 @@ def render_brain_widget():
                     st.error("You must acknowledge to use the Brain.")
         return
 
-    st.markdown("### 🧠 ARAI Brain")
+    st.markdown("### 🧠 FARI Brain")
 
-    # AI Mode selector
     with st.expander("⚙️ AI Mode Preference"):
         mode = st.radio(
             "Choose AI processing mode:",
@@ -609,12 +597,10 @@ def render_brain_widget():
         st.session_state.brain_messages = []
         st.session_state.brain_pending_action = None
 
-    # Display chat history
     for msg in st.session_state.brain_messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-    # Pending action confirmation
     if st.session_state.get("brain_pending_action"):
         action = st.session_state.brain_pending_action
         with st.chat_message("assistant"):
@@ -631,7 +617,6 @@ def render_brain_widget():
                 st.rerun()
         return
 
-    # Chat input
     prompt = st.chat_input("Type your question or command...")
     if prompt:
         st.session_state.brain_messages.append({"role": "user", "content": prompt})
