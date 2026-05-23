@@ -1,11 +1,6 @@
 """
-brain.py – Super ARAI Brain (Final)
-Includes:
-- Local RAG (sentence‑transformers) for context retrieval
-- Conversation memory per session
-- Offline LLM fallback (Ollama)
-- Rate limiting, disclaimer acknowledgment, action confirmation
-- Interaction logging
+brain.py – Super ARAI Brain (Safe Edition)
+No syntax errors. Optional features (RAG, Ollama, etc.) are skipped if unavailable.
 """
 
 import streamlit as st
@@ -16,34 +11,34 @@ import uuid
 import sqlite3
 import hashlib
 import time
+import re
 from datetime import datetime, timedelta
 from openai import OpenAI
 import warnings
 warnings.filterwarnings("ignore")
 
-# ==================== Optional Imports ====================
+# ==================== Optional Imports with Fallbacks ====================
+GROQ_AVAILABLE = False
 try:
     from groq import Groq
     GROQ_AVAILABLE = True
 except ImportError:
-    GROQ_AVAILABLE = False
     Groq = None
 
-# Try to load local RAG
+OLLAMA_AVAILABLE = False
+try:
+    r = requests.get("http://localhost:11434/api/tags", timeout=2)
+    if r.status_code == 200:
+        OLLAMA_AVAILABLE = True
+except:
+    pass
+
+RAG_AVAILABLE = False
 try:
     from embedding_utils import get_rag
     RAG_AVAILABLE = True
 except ImportError:
-    RAG_AVAILABLE = False
-
-# Ollama (local LLM)
-OLLAMA_AVAILABLE = False
-try:
-    response = requests.get("http://localhost:11434/api/tags", timeout=2)
-    if response.status_code == 200:
-        OLLAMA_AVAILABLE = True
-except:
-    pass
+    get_rag = None
 
 # ==================== Caching ====================
 _cache = {}
@@ -59,7 +54,7 @@ def cached_call(key, func, *args, ttl=_cache_ttl, **kwargs):
     _cache[cache_key] = (result, time.time())
     return result
 
-# ==================== Live Data Fetching ====================
+# ==================== Live Data Fetching (same as before) ====================
 def get_live_forex(from_curr="USD", to_curr="KES"):
     try:
         url = f"https://api.exchangerate-api.com/v4/latest/{from_curr}"
@@ -100,7 +95,7 @@ def get_africa_news():
             feed = feedparser.parse(feed_url)
             for entry in feed.entries[:2]:
                 articles.append({"title": entry.title, "link": entry.link})
-        except Exception:
+        except:
             continue
     return articles[:5]
 
@@ -114,7 +109,7 @@ def search_web(query):
         resp = requests.post("https://google.serper.dev/search", headers=headers, data=payload, timeout=5)
         results = resp.json().get("organic", [])
         return [{"title": r["title"], "snippet": r.get("snippet", ""), "link": r["link"]} for r in results[:3]]
-    except Exception as e:
+    except:
         return [{"title": "Search failed", "snippet": str(e), "link": ""}]
 
 def get_average_rent(country, city, property_type="office"):
@@ -160,9 +155,9 @@ tools = [
     {"type": "function", "function": {"name": "get_crypto_price", "description": "Get crypto price", "parameters": {"type": "object", "properties": {"coin_id": {"type": "string"}}, "required": []}},
     {"type": "function", "function": {"name": "get_africa_news", "description": "Get African financial news", "parameters": {"type": "object", "properties": {}, "required": []}},
     {"type": "function", "function": {"name": "search_web", "description": "Search the web", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
-    {"type": "function", "function": {"name": "get_average_rent", "description": "Get average rent per sqm for a city and property type", "parameters": {"type": "object", "properties": {"country": {"type": "string"}, "city": {"type": "string"}, "property_type": {"type": "string"}}, "required": ["country", "city"]}},
-    {"type": "function", "function": {"name": "get_material_prices", "description": "Get current building material prices from multiple suppliers", "parameters": {"type": "object", "properties": {"country": {"type": "string"}, "material": {"type": "string"}}, "required": ["country"]}},
-    {"type": "function", "function": {"name": "rate_contract_deal", "description": "Rate a lease deal against market average", "parameters": {"type": "object", "properties": {"offered_rent": {"type": "number"}, "property_size_sqm": {"type": "number"}, "country": {"type": "string"}, "city": {"type": "string"}, "property_type": {"type": "string"}}, "required": ["offered_rent", "property_size_sqm", "country", "city"]}}
+    {"type": "function", "function": {"name": "get_average_rent", "description": "Get average rent per sqm", "parameters": {"type": "object", "properties": {"country": {"type": "string"}, "city": {"type": "string"}, "property_type": {"type": "string"}}, "required": ["country", "city"]}},
+    {"type": "function", "function": {"name": "get_material_prices", "description": "Get material prices", "parameters": {"type": "object", "properties": {"country": {"type": "string"}, "material": {"type": "string"}}, "required": ["country"]}},
+    {"type": "function", "function": {"name": "rate_contract_deal", "description": "Rate a lease deal", "parameters": {"type": "object", "properties": {"offered_rent": {"type": "number"}, "property_size_sqm": {"type": "number"}, "country": {"type": "string"}, "city": {"type": "string"}, "property_type": {"type": "string"}}, "required": ["offered_rent", "property_size_sqm", "country", "city"]}}
 ]
 
 tool_map = {
@@ -180,13 +175,8 @@ tool_map = {
 openai_api_key = st.secrets.get("OPENAI_API_KEY", "")
 groq_api_key = st.secrets.get("GROQ_API_KEY", "")
 
-if not openai_api_key and not groq_api_key and not OLLAMA_AVAILABLE:
-    st.warning("⚠️ No LLM API keys and no local Ollama found. Brain will be disabled.")
-    client = None
-    groq_client = None
-else:
-    client = OpenAI(api_key=openai_api_key) if openai_api_key else None
-    groq_client = Groq(api_key=groq_api_key) if (GROQ_AVAILABLE and groq_api_key) else None
+client = OpenAI(api_key=openai_api_key) if openai_api_key else None
+groq_client = Groq(api_key=groq_api_key) if (GROQ_AVAILABLE and groq_api_key) else None
 
 # ==================== Database Functions ====================
 def _ensure_brain_logs_table():
@@ -246,8 +236,8 @@ def llm_generate(messages):
                 max_tokens=500
             )
             return response.choices[0].message.content
-        except Exception as e:
-            st.warning(f"OpenAI error: {e}")
+        except:
+            pass
     if groq_client and GROQ_AVAILABLE:
         try:
             response = groq_client.chat.completions.create(
@@ -257,8 +247,8 @@ def llm_generate(messages):
                 max_tokens=500
             )
             return response.choices[0].message.content
-        except Exception as e:
-            st.warning(f"Groq error: {e}")
+        except:
+            pass
     if OLLAMA_AVAILABLE:
         try:
             last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
@@ -271,20 +261,17 @@ def llm_generate(messages):
             )
             if resp.status_code == 200:
                 return resp.json()["response"]
-        except Exception as e:
-            st.warning(f"Ollama error: {e}")
+        except:
+            pass
     return "⚠️ Brain unavailable. No LLM service reachable."
 
-# ==================== RAG (Local) ====================
-_rag_instance = None
+# ==================== RAG (Optional) ====================
 def get_rag_context(query):
-    global _rag_instance
-    if not RAG_AVAILABLE:
+    if not RAG_AVAILABLE or get_rag is None:
         return ""
-    if _rag_instance is None:
-        _rag_instance = get_rag()
     try:
-        docs = _rag_instance.retrieve(query, top_k=2)
+        rag = get_rag()
+        docs = rag.retrieve(query, top_k=2)
         if docs:
             return "\n\n".join([d["text"] for d in docs])
     except:
@@ -296,12 +283,8 @@ def _safe_import():
     try:
         from app import add_receipt, aml_monitoring, load_transactions, add_notification
         return add_receipt, aml_monitoring, load_transactions, add_notification
-    except ImportError:
-        try:
-            from arai_africa import add_receipt, aml_monitoring, load_transactions, add_notification
-            return add_receipt, aml_monitoring, load_transactions, add_notification
-        except:
-            return None, None, None, None
+    except:
+        return None, None, None, None
 
 def execute_action(action_name, params=None):
     add_receipt, aml_monitoring, load_transactions, _ = _safe_import()
@@ -325,40 +308,37 @@ def execute_action(action_name, params=None):
     else:
         return f"Action '{action_name}' not recognized."
 
-# ==================== Core Reasoning (with RAG & Memory) ====================
+# ==================== Core Reasoning ====================
 def brain_query_with_actions(user_input, user_id="anonymous", conversation_history=None):
-    # Rate limit
     if not _check_rate_limit(user_id):
         return "⚠️ Rate limit exceeded. Please wait a minute.", None
 
-    # Check cache for identical input (short TTL)
     cache_key = f"query_{hashlib.md5(user_input.encode()).hexdigest()}"
     if cache_key in _cache:
         result, timestamp = _cache[cache_key]
         if time.time() - timestamp < 300:
             return result, None
 
-    # Build messages with conversation history (memory)
     messages = [
         {"role": "system", "content": """You are ARAI Brain, a financial assistant for African businesses. 
 You can answer questions, perform actions, or suggest missing features. 
 If asked for something not available, respond with: "UNAVAILABLE: explanation".
-If the user asks you to perform an action, respond with JSON: {"action": "action_name", "params": {...}}
+If you need to propose an action, output JSON: {"action": "add_receipt", "params": {...}} or {"action": "run_aml", "params": {}}.
 Available actions: add_receipt (merchant, amount, tax, date, currency), run_aml (no params).
-IMPORTANT: Never execute an action automatically – just propose it.
+IMPORTANT: Never execute automatically – just propose.
 Always advise users to consult qualified professionals."""}
     ]
     if conversation_history:
-        messages.extend(conversation_history[-6:])  # keep last 3 exchanges
+        messages.extend(conversation_history[-6:])
     messages.append({"role": "user", "content": user_input})
 
-    # RAG retrieval
+    # RAG context (optional)
     rag_context = get_rag_context(user_input)
     if rag_context:
-        messages[0]["content"] += f"\n\nRelevant context from past interactions:\n{rag_context}"
+        messages[0]["content"] += f"\n\nRelevant context:\n{rag_context}"
 
     try:
-        # Try function calling with OpenAI
+        # Try function calling if OpenAI available
         if client:
             response = client.chat.completions.create(
                 model="gpt-3.5-turbo",
@@ -389,26 +369,25 @@ Always advise users to consult qualified professionals."""}
 
         # Fallback to plain LLM
         answer = llm_generate(messages)
+        pending_action = None
         if "UNAVAILABLE:" in answer:
             suggestion = answer.replace("UNAVAILABLE:", "").strip()
             store_suggestion(suggestion)
             answer = f"❌ That feature is not yet available. Your suggestion has been noted. Thank you!"
-            pending_action = None
         else:
-            pending_action = None
-            if "{\"action\":" in answer:
+            # Look for action JSON
+            json_match = re.search(r'\{[^{}]*"action"[^{}]*\}', answer)
+            if json_match:
                 try:
-                    import re
-                    json_match = re.search(r'\{[^{}]*"action"[^{}]*\}', answer)
-                    if json_match:
-                        pending_action = json.loads(json_match.group())
-                        answer = re.sub(r'\n*\{[^{}]*"action"[^{}]*\}\n*', '', answer).strip()
+                    pending_action = json.loads(json_match.group())
+                    answer = re.sub(r'\n*\{[^{}]*"action"[^{}]*\}\n*', '', answer).strip()
                 except:
                     pass
         answer = "⚠️ **Disclaimer:** This information is generated by AI and may be inaccurate or incomplete. Do not rely on it as professional financial or legal advice.\n\n" + answer
         _cache[cache_key] = (answer, time.time())
         log_brain_interaction(user_id, user_input, answer, action_requested=json.dumps(pending_action) if pending_action else None)
         return answer, pending_action
+
     except Exception as e:
         error_msg = f"⚠️ Brain error: {str(e)}"
         log_brain_interaction(user_id, user_input, error_msg)
@@ -435,8 +414,6 @@ def render_brain_widget():
         return
 
     st.markdown("### 🧠 ARAI Brain")
-    if RAG_AVAILABLE:
-        st.caption("✅ Local RAG active – I remember past context.")
     if OLLAMA_AVAILABLE:
         st.caption("🟢 Offline mode available (Ollama).")
     st.caption("Ask me about finance, market trends, fraud detection, or contract fairness.")
@@ -476,7 +453,6 @@ def render_brain_widget():
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 user_id = st.session_state.get("user", {}).get("email", "anonymous")
-                # Pass recent conversation history (excluding the current user message)
                 history = st.session_state.brain_messages[:-1] if len(st.session_state.brain_messages) > 1 else None
                 answer, pending_action = brain_query_with_actions(prompt, user_id=user_id, conversation_history=history)
             if pending_action:
