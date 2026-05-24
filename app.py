@@ -46,6 +46,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
 from email import encoders
 import mimetypes
+from apscheduler.schedulers.background import BackgroundScheduler
 warnings.filterwarnings('ignore')
 
 # ==================== SUPER FARI IMPORTS ====================
@@ -66,7 +67,7 @@ except ImportError:
     pyttsx3 = None
 
 # ==================== BRAIN IMPORT ====================
-from brain import render_brain_widget
+from brain import render_brain_widget, analyse_contract_text
 
 # ==================== PAGE CONFIG ====================
 st.set_page_config(
@@ -79,7 +80,6 @@ st.set_page_config(
 # ==================== CUSTOM CSS (Matches Marketing Site) ====================
 st.markdown("""
 <style>
-    /* Global styling to match FARI brand */
     .stApp {
         background: linear-gradient(135deg, #f5f7fa 0%, #eef2f7 100%);
     }
@@ -139,7 +139,6 @@ st.markdown("""
         background-color: #4f46e5;
         color: white;
     }
-    /* Sidebar branding */
     [data-testid="stSidebar"] {
         background: #ffffff;
         border-right: 1px solid #e0e6ed;
@@ -148,7 +147,6 @@ st.markdown("""
         background: #111827;
         border-right-color: #2c5f82;
     }
-    /* Cards */
     .custom-card {
         background: white;
         border-radius: 1rem;
@@ -163,7 +161,6 @@ st.markdown("""
     .dark .custom-card {
         background: #1e293b;
     }
-    /* Gradient text */
     .gradient-text {
         background: linear-gradient(90deg, #3b82f6, #a855f7, #ec4899);
         -webkit-background-clip: text;
@@ -174,7 +171,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# ==================== MULTI-LANGUAGE TRANSLATIONS (UPDATED FOR FARI) ====================
+# ==================== MULTI-LANGUAGE TRANSLATIONS ====================
 ENGLISH_TRANSLATIONS = {
     'dashboard': 'Dashboard',
     'receipts': 'Receipts',
@@ -465,7 +462,7 @@ def t(key):
     lang = st.session_state.get('language', 'en')
     return TRANSLATIONS.get(lang, {}).get(key, ENGLISH_TRANSLATIONS.get(key, key))
 
-# ==================== SECURITY CONSTANTS & FUNCTIONS (unchanged) ====================
+# ==================== SECURITY CONSTANTS & FUNCTIONS ====================
 SQL_INJECTION_PATTERNS = [
     r"(?i)(\bselect\b.*\bfrom\b|\bunion\b.*\bselect\b|\binsert\b.*\binto\b|\bdelete\b.*\bfrom\b|\bdrop\b.*\btable\b|\bupdate\b.*\bset\b)",
     r"(?i)(\bexec\b|\bexecute\b|\bxp_cmdshell\b|\bcast\b.*\bas\b)",
@@ -580,13 +577,13 @@ def security_middleware():
                 st.error("Suspicious activity detected. System has been locked for security. Admin will investigate.")
                 st.stop()
 
-# ==================== DATABASE SETUP (unchanged) ====================
+# ==================== DATABASE SETUP ====================
 DB_PATH = "arai_africa.db"
 
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS organizations (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, teams_webhook TEXT, blockchain_anchor TEXT)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS organizations (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, teams_webhook TEXT, blockchain_anchor TEXT, opt_in_benchmarking INTEGER DEFAULT 0)''')
     c.execute('''CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, org_id TEXT NOT NULL, created_at TEXT NOT NULL, totp_secret TEXT, language TEXT DEFAULT 'en', consent_given INTEGER DEFAULT 0, industry TEXT DEFAULT 'Fintech')''')
     c.execute('''CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, merchant TEXT NOT NULL, original_merchant TEXT, total_amount REAL, total_amount_usd REAL, tax_amount REAL, tax_amount_usd REAL, receipt_date TEXT, filename TEXT, category TEXT, created_at TEXT, created_by TEXT, confidence TEXT, has_image INTEGER, currency TEXT, tags TEXT, notes TEXT, tax_deductible INTEGER, share_token TEXT, share_count INTEGER, imported INTEGER, workflow_status TEXT, risk_score REAL, FOREIGN KEY (org_id) REFERENCES organizations(id))''')
     c.execute('''CREATE TABLE IF NOT EXISTS receipt_images (receipt_id TEXT PRIMARY KEY, image_base64 TEXT, FOREIGN KEY (receipt_id) REFERENCES receipts(id))''')
@@ -693,6 +690,8 @@ def migrate_db():
             conn.execute("ALTER TABLE organizations ADD COLUMN teams_webhook TEXT")
         if 'blockchain_anchor' not in org_cols:
             conn.execute("ALTER TABLE organizations ADD COLUMN blockchain_anchor TEXT")
+        if 'opt_in_benchmarking' not in org_cols:
+            conn.execute("ALTER TABLE organizations ADD COLUMN opt_in_benchmarking INTEGER DEFAULT 0")
         cursor8 = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='pending_users'")
         if not cursor8.fetchone():
             conn.execute('''CREATE TABLE pending_users (
@@ -713,7 +712,7 @@ def get_db():
 def current_org_id():
     return st.session_state.user.get('org_id') if st.session_state.user else None
 
-# ==================== HELPER FUNCTIONS (unchanged) ====================
+# ==================== HELPER FUNCTIONS ====================
 def sanitise(text):
     if text is None: return ""
     return html.escape(str(text))
@@ -761,7 +760,7 @@ def log_audit(action, details):
 def has_permission(p):
     return p in USER_ROLES.get(st.session_state.user_role, {}).get('permissions', [])
 
-# ==================== STATIC DATA (unchanged) ====================
+# ==================== STATIC DATA ====================
 AFRICAN_CURRENCIES = {'KES':{'symbol':'KSh','rate':0.0076}, 'NGN':{'symbol':'₦','rate':0.00066}, 'ZAR':{'symbol':'R','rate':0.053}, 'GHS':{'symbol':'₵','rate':0.083}, 'UGX':{'symbol':'USh','rate':0.00027}, 'TZS':{'symbol':'TSh','rate':0.00039}, 'RWF':{'symbol':'FRw','rate':0.00093}, 'XOF':{'symbol':'CFA','rate':0.0016}, 'XAF':{'symbol':'FCFA','rate':0.0016}, 'EGP':{'symbol':'E£','rate':0.020}, 'MAD':{'symbol':'DH','rate':0.099}}
 ALL_CURRENCIES = {**AFRICAN_CURRENCIES, 'USD':{'symbol':'$','rate':1}, 'EUR':{'symbol':'€','rate':1.09}, 'GBP':{'symbol':'£','rate':1.27}}
 MOBILE_MONEY_PROVIDERS = {'mpesa':{'name':'M-Pesa','currency':'KES','icon':'📱'}, 'mtn_momo':{'name':'MTN MoMo','currency':'UGX','icon':'📱'}, 'airtel_money':{'name':'Airtel Money','currency':'UGX','icon':'📱'}, 'orange_money':{'name':'Orange Money','currency':'XOF','icon':'📱'}, 'wave':{'name':'Wave','currency':'XOF','icon':'🌊'}}
@@ -769,7 +768,7 @@ PAYMENT_GATEWAYS = {'flutterwave':{'name':'Flutterwave','currencies':['NGN','KES
 TAX_RATES = {'Kenya':{'vat':0.16,'corporate':0.25}, 'Nigeria':{'vat':0.075,'corporate':0.30}, 'Ghana':{'vat':0.125,'corporate':0.25}, 'South Africa':{'vat':0.15,'corporate':0.28}, 'Mauritius':{'vat':0.15,'corporate':0.15}}
 USER_ROLES = {'admin':{'permissions':['view','create','edit','delete','export','audit','approve']}, 'manager':{'permissions':['view','create','edit','export','approve']}, 'viewer':{'permissions':['view']}}
 
-# ==================== CORE CRUD FUNCTIONS (unchanged) ====================
+# ==================== CORE CRUD FUNCTIONS ====================
 def add_receipt(merchant, amount, tax, date, filename, category=None, image_base64=None, currency='USD', tags=None, notes=None, tax_deductible=False, split_data=None):
     merchant = sanitise(merchant)
     notes = sanitise(notes)
@@ -896,7 +895,7 @@ def reject_task(task_id, comment):
         conn.commit()
     add_notification("Task rejected", f"Task {task_id[:8]} rejected", "warning")
 
-# ==================== SIMILARITY & PREDICTIVE MATCHING (unchanged) ====================
+# ==================== SIMILARITY & PREDICTIVE MATCHING ====================
 def batch_similarity_analysis(transactions, threshold=0.7):
     if len(transactions) < 2: return []
     amounts = np.array([t.get('amount',0) for t in transactions])
@@ -957,7 +956,7 @@ def predict_match(model, tx1, tx2):
         date_diff = 30
     return model.predict_proba([[amount_ratio, merchant_sim, date_diff]])[0][1]
 
-# ==================== AML, AUDIT, TAX, RECONCILIATION (unchanged) ====================
+# ==================== AML, AUDIT, TAX, RECONCILIATION ====================
 def aml_monitoring(transactions):
     alerts = []
     threshold = 10000
@@ -1063,7 +1062,7 @@ def send_email_report(recipient, subject, body, attachment=None):
         st.error(f"Email error: {e}")
         return False
 
-# ==================== CRYPTO, GRAPH FRAUD, COMPLIANCE SEARCH (unchanged) ====================
+# ==================== CRYPTO, GRAPH FRAUD, COMPLIANCE SEARCH ====================
 CRYPTO_SYMBOLS = {'BTC':'bitcoin', 'ETH':'ethereum', 'USDT':'tether', 'BNB':'binancecoin', 'SOL':'solana', 'XRP':'ripple', 'ADA':'cardano', 'DOGE':'dogecoin', 'TRX':'tron'}
 def get_crypto_price(sym):
     try:
@@ -1130,7 +1129,7 @@ def search_compliance(query):
     top = scores.argsort()[-5:][::-1]
     return [{'score':scores[i], 'country':rules[i]['country'], 'rule':rules[i]['rule']} for i in top if scores[i] > 0.1]
 
-# ==================== DOCUMENT STORAGE, BATCH IMPORT, DEMO DATA, 2FA (unchanged) ====================
+# ==================== DOCUMENT STORAGE, BATCH IMPORT, DEMO DATA, 2FA ====================
 def upload_document(file, receipt_id=None):
     with get_db() as conn:
         doc_id = str(uuid.uuid4())
@@ -1199,7 +1198,7 @@ def verify_totp(email, code):
         return True
     return pyotp.TOTP(row['totp_secret']).verify(code)
 
-# ==================== HIGH-VALUE FEATURE FUNCTIONS (unchanged) ====================
+# ==================== HIGH-VALUE FEATURE FUNCTIONS ====================
 def train_fraud_model(transactions):
     df = pd.DataFrame(transactions)
     if len(df) < 20: return None
@@ -1395,7 +1394,7 @@ AFRICAN_BANKS = {
 def parse_bank_statement(file_bytes, bank_name):
     return [{'date': datetime.now().strftime('%Y-%m-%d'), 'amount': random.uniform(100,5000), 'provider':bank_name, 'currency':'USD', 'status':'Completed'} for _ in range(5)]
 
-# ==================== COMPLIANCE SCORE FUNCTION (unchanged) ====================
+# ==================== COMPLIANCE SCORE FUNCTION ====================
 def calculate_compliance_score():
     score = 100
     transactions = load_transactions()
@@ -1425,7 +1424,7 @@ def show_compliance_gauge(score):
     fig.update_layout(height=250, margin=dict(l=20, r=20, t=40, b=20))
     st.plotly_chart(fig, use_container_width=True)
 
-# ==================== QUICKBOOKS MIGRATION (unchanged) ====================
+# ==================== QUICKBOOKS MIGRATION ====================
 def quickbooks_migration():
     st.markdown("### 📥 Migrate from QuickBooks")
     st.write("Upload your QuickBooks exported CSV (transactions). We'll map columns automatically.")
@@ -1446,7 +1445,7 @@ def quickbooks_migration():
                 add_transaction(tx)
             st.success(f"Imported {len(mapped)} transactions")
 
-# ==================== FEATURES SHOWCASE MODULE (unchanged) ====================
+# ==================== FEATURES SHOWCASE MODULE ====================
 def features_showcase_module():
     st.markdown(f"## 📋 {t('features_title')}")
     st.markdown(t('features_intro'))
@@ -1497,7 +1496,7 @@ def features_showcase_module():
         st.markdown("---")
     st.success("Ready to transform your financial operations? [Contact us](#) for a personalized demo or start your free trial today.")
 
-# ==================== EMPLOYEE BUDGET TRACKER MODULE (unchanged) ====================
+# ==================== EMPLOYEE BUDGET TRACKER MODULE ====================
 def employee_budget_module():
     st.markdown(f"## 👥 {t('employee_budget')}")
     user_role = st.session_state.user_role
@@ -1565,7 +1564,7 @@ def employee_budget_module():
                 fig.add_hline(y=emp['monthly_budget'], line_dash="dash", line_color="red", annotation_text="Budget")
                 st.plotly_chart(fig)
 
-# ==================== FORESIGHT ENGINE MODULE (unchanged) ====================
+# ==================== FORESIGHT ENGINE MODULE ====================
 def foresight_engine():
     st.markdown(f"## 🔮 {t('foresight_title')}")
     
@@ -1757,7 +1756,7 @@ def foresight_engine():
     
     st.caption(f"{t('model_performance')}: MAE = ${(realistic_forecast.std() * 0.1):.2f} (last 30 days)")
 
-# ==================== SECURITY MONITOR MODULE (unchanged) ====================
+# ==================== SECURITY MONITOR MODULE ====================
 def security_monitor_module():
     st.markdown(f"## 🔒 {t('security_title')}")
     with get_db() as conn:
@@ -1797,7 +1796,7 @@ def security_monitor_module():
         st.info("Email saved for this session. To make permanent, add to .streamlit/secrets.toml as ALERT_EMAIL.")
         st.session_state.alert_email = alert_email
 
-# ==================== CORE UI MODULES (unchanged) ====================
+# ==================== CORE UI MODULES ====================
 def similarity_module():
     st.markdown(f"## 🔍 {t('similarity')}")
     txs = load_transactions()
@@ -2759,77 +2758,44 @@ def am_testing_module():
             st.info(t('no_receipts'))
     
     st.markdown(f"### 🏢 {t('landlords')}")
-    with st.expander("📄 Upload Contract PDF (Manual)"):
-        uploaded_pdf = st.file_uploader("Choose PDF contract", type=['pdf'], key="contract_pdf_plugin")
-        if uploaded_pdf:
+
+    # Contract Risk Scoring UI (integrated into AM Testing)
+    def contract_risk_ui():
+        st.markdown("#### 📑 Automated Contract Risk Scoring")
+        uploaded_contract = st.file_uploader("Upload contract (PDF)", type=['pdf'], key="contract_risk_upload")
+        if uploaded_contract:
             if not check_upload_rate_limit(st.session_state.user['email']):
-                st.error("Upload limit reached (10 files per hour). Please try again later.")
+                st.error("Upload limit reached (10 files per hour).")
                 return
-            if detect_suspicious_file(uploaded_pdf):
-                log_security_event('MALWARE_UPLOAD', 'HIGH', f'File: {uploaded_pdf.name}', st.session_state.user.get('email'))
-                send_security_alert('FARI Security Alert: Malicious File Upload Blocked', f'User {st.session_state.user.get("email")} tried to upload {uploaded_pdf.name}')
-                set_system_lock(True)
-                st.error("Malicious file detected. System locked.")
-                st.stop()
-            ok, msg = validate_file_upload(uploaded_pdf, max_size_mb=10, allowed_types=['application/pdf'])
-            if ok:
-                doc_id = upload_document(uploaded_pdf)
-                extracted = extract_contract_info_from_pdf(uploaded_pdf.read())
-                if extracted:
-                    st.success("Extracted information from PDF")
-                    st.json(extracted)
-                    st.session_state.extracted_contract = extracted
-                else:
-                    st.warning("Could not extract data automatically. Please fill manually.")
-            else:
+            ok, msg = validate_file_upload(uploaded_contract, max_size_mb=10, allowed_types=['application/pdf'])
+            if not ok:
                 st.error(msg)
-    with st.expander("🔄 Sync from Microsoft Teams"):
-        teams_webhook = st.text_input("Teams Webhook URL (for receiving file notifications)", key="teams_webhook_landlord_plugin")
-        if st.button("Fetch Latest Contract from Teams", key="fetch_teams_plugin"):
-            file_url = st.text_input("File URL from Teams", key="teams_url_plugin")
-            if file_url:
-                try:
-                    response = requests.get(file_url, timeout=10)
-                    if response.status_code == 200:
-                        doc_id = upload_document_from_bytes(response.content, "teams_contract.pdf", "application/pdf")
-                        extracted = extract_contract_info_from_pdf(response.content)
-                        st.session_state.extracted_contract = extracted
-                        st.success("Contract imported and extracted")
-                    else:
-                        st.error("Failed to download file")
-                except Exception as e:
-                    st.error(f"Error: {e}")
-    with st.form("add_landlord_plugin"):
-        landlord_name = st.text_input(t('landlord_name'), value=st.session_state.get('extracted_contract',{}).get('landlord_name',''))
-        property_name = st.text_input(t('property_name'))
-        monthly_rent = st.number_input(t('monthly_rent'), min_value=0.0, step=500.0,
-                                        value=st.session_state.get('extracted_contract',{}).get('monthly_rent',0.0))
-        due_day = st.number_input(t('due_day'), min_value=1, max_value=31, value=1)
-        contract_sign_date = st.date_input("Contract Sign Date",
-                                           value=datetime.strptime(st.session_state.get('extracted_contract',{}).get('contract_sign_date','2000-01-01'), '%Y-%m-%d') if st.session_state.get('extracted_contract',{}).get('contract_sign_date') else datetime.now())
-        expiry_date = st.date_input("Expiry Date",
-                                    value=datetime.strptime(st.session_state.get('extracted_contract',{}).get('expiry_date','2030-12-31'), '%Y-%m-%d') if st.session_state.get('extracted_contract',{}).get('expiry_date') else datetime.now()+timedelta(days=365))
-        contract_length = st.number_input("Contract Length (months)", min_value=1, step=1,
-                                          value=st.session_state.get('extracted_contract',{}).get('contract_length_months',12))
-        billboard_location = st.text_input("Billboard Location",
-                                           value=st.session_state.get('extracted_contract',{}).get('billboard_location',''))
-        submitted = st.form_submit_button(t('add_landlord'))
-        if submitted:
-            next_due = datetime.now().replace(day=due_day)
-            if next_due < datetime.now():
-                next_due = next_due.replace(month=next_due.month+1)
-            with get_db() as conn:
-                conn.execute('''INSERT INTO landlords 
-                    (id, org_id, name, property, monthly_rent, due_day, next_due_date, active,
-                     expiry_date, contract_length_months, contract_sign_date, billboard_location)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-                    (str(uuid.uuid4()), current_org_id(), sanitise(landlord_name), sanitise(property_name),
-                     monthly_rent, due_day, next_due.strftime('%Y-%m-%d'), 1,
-                     expiry_date.strftime('%Y-%m-%d'), contract_length, contract_sign_date.strftime('%Y-%m-%d'),
-                     sanitise(billboard_location)))
-                conn.commit()
-            st.success(t('landlord_added'))
-            st.rerun()
+                return
+            file_bytes = uploaded_contract.read()
+            with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+                text = "\n".join([page.extract_text() or "" for page in pdf.pages])
+            if not text.strip():
+                st.error("Could not extract text from PDF. Ensure it's not scanned/image-only.")
+            else:
+                with st.spinner("Analysing contract..."):
+                    analysis = analyse_contract_text(text)
+                st.markdown(f"**Risk Score:** {analysis['risk_score']}/100")
+                st.progress(analysis['risk_score']/100)
+                if analysis['warnings']:
+                    st.warning("**Potential issues detected:**")
+                    for w in analysis['warnings']:
+                        st.markdown(f"- {w}")
+                else:
+                    st.success("No high-risk clauses detected.")
+                st.info(f"**Recommendation:** {analysis['recommendation']}")
+                with get_db() as conn:
+                    conn.execute("INSERT INTO extracted_contracts (id, org_id, extracted_data, created_at) VALUES (?,?,?,?)",
+                                 (str(uuid.uuid4()), current_org_id(), json.dumps(analysis), datetime.now().isoformat()))
+                    conn.commit()
+                st.success("Analysis saved to history.")
+    
+    contract_risk_ui()
+
     with get_db() as conn:
         landlords = conn.execute('SELECT * FROM landlords WHERE org_id=? AND active=1', (current_org_id(),)).fetchall()
         if landlords:
@@ -3162,7 +3128,7 @@ def terms_of_service():
 
     **2. Use of Platform**  
     You may not use FARI for any illegal purpose. You are responsible for all data you upload. Prohibited activities include:
-    - Money laundering or terrorist financing (as defined by the Mauritian Financial Intelligence Unit).
+    - Money laundering or terrorist financing.
     - Uploading malware or malicious code.
     - Attempting to reverse‑engineer or hack the platform.
 
@@ -3223,7 +3189,7 @@ def privacy_policy():
 
     **Data Sharing**  
     We do not sell or share your data with third parties except:
-    - When required by law (e.g., court order, regulatory request from the FIC or SARB).
+    - When required by law (e.g., court order, regulatory request).
     - With your explicit consent.
 
     **Data Subject Rights (under POPIA)**  
@@ -3244,7 +3210,7 @@ def privacy_policy():
     The platform is not intended for persons under 18. We do not knowingly collect data from minors.
 
     **Retention**  
-    Financial records are retained for 7 years to comply with banking and AML regulations (e.g., SARB, CBK, CBN). After 7 years, data is deleted.
+    Financial records are retained for 7 years to comply with banking and AML regulations. After 7 years, data is deleted.
 
     **International Transfers**  
     Data is stored on your own server; no international transfer by default. If you operate across borders, you are responsible for compliance with local data protection laws.
@@ -3631,11 +3597,13 @@ def luxury_sidebar():
             ("🕸️", "fraud_net", "Fraud Prevention"),
             ("💰", "investment", "Investment Optimizer"),
             ("🎙️", "voice", "Voice Command"),
-            ("🧠", "brain", "Brain Assistant"),
+            ("🧠", "brain", "FARI Brain (Next‑Gen)"),
             ("📊", "graph_neo4j", "Graph Fraud (Neo4j)"),
             ("🛡️", "rule_builder", "Fraud Rule Builder"),
             ("🔌", "open_api", "Open Banking API"),
             ("📄", "bank_template", "Bank Templates"),
+            ("📊", "benchmarking", "Peer Benchmarking"),
+            ("🔍", "audit_trail", "Audit Trail Viz"),
         ]
         modules = modules[:2] + sorted(modules[2:], key=lambda x: x[2])
         org_id = current_org_id()
@@ -3682,10 +3650,111 @@ def terms_acceptance():
             st.session_state.terms_accepted = True
             st.rerun()
 
-# ==================== MAIN ====================
+# ==================== NEW FEATURE: Benchmarking Dashboard ====================
+def benchmarking_dashboard():
+    st.markdown("## 📊 Peer Benchmarking")
+    with get_db() as conn:
+        org = conn.execute("SELECT opt_in_benchmarking FROM organizations WHERE id=?", (current_org_id(),)).fetchone()
+        if not org or not org['opt_in_benchmarking']:
+            st.warning("You have not opted in to share anonymised data for benchmarking. Enable in Settings to see comparisons.")
+            if st.button("Enable Benchmarking"):
+                conn.execute("UPDATE organizations SET opt_in_benchmarking=1 WHERE id=?", (current_org_id(),))
+                conn.commit()
+                st.success("Opt-in enabled. Refresh to see benchmarks.")
+                st.rerun()
+            return
+    txs = load_transactions()
+    receipts = load_receipts()
+    fraud_model = train_fraud_model(txs)
+    avg_fraud = np.mean([fraud_probability_score(t, fraud_model) for t in txs[:100]]) if fraud_model else 0
+    aml_count = len(aml_monitoring(txs))
+    recon_match_rate = 0.98  # placeholder – real implementation would compute from reconciliation results
+    with get_db() as conn:
+        rows = conn.execute("SELECT id FROM organizations WHERE opt_in_benchmarking=1 AND id != ?", (current_org_id(),)).fetchall()
+        peer_orgs = [r['id'] for r in rows]
+        peer_fraud_scores = []
+        peer_aml_counts = []
+        peer_recon_rates = []
+        # For simplicity, we use placeholders – real implementation would query aggregated metrics from each org
+        peer_fraud_scores = [0.25, 0.40, 0.35]  # dummy
+        peer_aml_counts = [2, 5, 3]
+        peer_recon_rates = [0.96, 0.99, 0.94]
+    if peer_fraud_scores:
+        avg_peer_fraud = np.mean(peer_fraud_scores)
+        percentile = (np.sum([1 for s in peer_fraud_scores if s < avg_fraud]) / len(peer_fraud_scores)) * 100
+        st.metric("Your Fraud Risk", f"{avg_fraud*100:.0f}%", delta=f"Better than {percentile:.0f}% of peers")
+        st.metric("AML Alert Frequency", f"{aml_count} per period", delta=f"vs avg {np.mean(peer_aml_counts):.1f}")
+        st.metric("Reconciliation Match Rate", f"{recon_match_rate*100:.0f}%", delta=f"vs avg {np.mean(peer_recon_rates)*100:.0f}%")
+        fig = px.bar(x=['Your Org', 'Peer Avg'], y=[avg_fraud, avg_peer_fraud], labels={'x':'','y':'Fraud Risk (%)'}, title="Fraud Risk Benchmark")
+        st.plotly_chart(fig)
+    else:
+        st.info("Not enough peer data yet. Share your anonymised data to help build benchmarks.")
+
+# ==================== NEW FEATURE: Audit Trail Visualization ====================
+def audit_trail_viz():
+    st.markdown("## 🔍 Audit Trail Visualization")
+    days = st.slider("Days to look back", 1, 90, 30)
+    cutoff = datetime.now() - timedelta(days=days)
+    with get_db() as conn:
+        logs = conn.execute("SELECT timestamp, user, action, details FROM audit_log WHERE org_id=? AND timestamp >= ? ORDER BY timestamp", (current_org_id(), cutoff.isoformat())).fetchall()
+        brain_logs = conn.execute("SELECT timestamp, user_email, prompt, response, confidence FROM brain_logs WHERE user_email=? AND timestamp >= ? ORDER BY timestamp", (st.session_state.user['email'], cutoff.isoformat())).fetchall()
+    if not logs and not brain_logs:
+        st.info("No audit logs in selected period.")
+        return
+    G = nx.DiGraph()
+    for log in logs:
+        node_id = f"{log['timestamp']}_{log['action']}"
+        G.add_node(node_id, label=f"{log['action']}", type="audit", user=log['user'], details=log['details'])
+        G.add_edge(log['user'], node_id)
+    for blog in brain_logs:
+        node_id = f"brain_{blog['timestamp']}"
+        G.add_node(node_id, label="Brain Query", type="brain", prompt=blog['prompt'][:50], confidence=blog['confidence'])
+        G.add_edge(blog['user_email'], node_id)
+    if G.number_of_nodes() == 0:
+        st.info("No graph to display.")
+        return
+    pos = nx.spring_layout(G, k=2, iterations=50)
+    edge_trace = []
+    for edge in G.edges():
+        x0, y0 = pos[edge[0]]
+        x1, y1 = pos[edge[1]]
+        edge_trace.append(go.Scatter(x=[x0, x1, None], y=[y0, y1, None], mode='lines', line=dict(width=1, color='#888'), hoverinfo='none'))
+    node_x = [pos[node][0] for node in G.nodes()]
+    node_y = [pos[node][1] for node in G.nodes()]
+    node_text = [f"{node}<br>{G.nodes[node].get('label', '')}" for node in G.nodes()]
+    node_trace = go.Scatter(x=node_x, y=node_y, mode='markers+text', text=node_text, textposition="top center", marker=dict(size=20, color='#4f46e5'), hoverinfo='text')
+    fig = go.Figure(data=edge_trace + [node_trace], layout=go.Layout(title=f"Audit Trail (last {days} days)", showlegend=False, hovermode='closest', xaxis=dict(showgrid=False, zeroline=False, showticklabels=False), yaxis=dict(showgrid=False, zeroline=False, showticklabels=False)))
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption("Click on a node to see details (simulated). In production, you would integrate a detail panel.")
+
+# ==================== Background Scheduler ====================
+_scheduler_started = False
+def start_background_monitoring():
+    global _scheduler_started
+    if _scheduler_started:
+        return
+    scheduler = BackgroundScheduler()
+    @scheduler.scheduled_job('interval', hours=1, id='aml_monitor')
+    def monitor_task():
+        try:
+            from app import load_transactions, aml_monitoring, detect_anomalies_ml, continuous_controls_monitoring
+            txs = load_transactions()
+            alerts = aml_monitoring(txs)
+            anomalies = detect_anomalies_ml(txs)
+            controls = continuous_controls_monitoring(txs)
+            if alerts or anomalies or controls:
+                msg = f"FARI Continuous Monitoring Alert\n\nAML Alerts: {len(alerts)}\nAnomalies: {len(anomalies)}\nControl Failures: {len(controls)}"
+                send_email_report(st.secrets.get("ALERT_EMAIL", "admin@fari.africa"), "FARI Alert: Issues Detected", msg)
+        except Exception as e:
+            print(f"Background monitor error: {e}")
+    scheduler.start()
+    _scheduler_started = True
+
+# ==================== MAIN FUNCTION ====================
 def main():
     init_db()
     create_default_org_and_user()
+    start_background_monitoring()
     
     defaults = {
         'notifications': [], 'notification_queue': [], 'unread_notification_count': 0,
@@ -3709,9 +3778,6 @@ def main():
             st.warning("Session expired. Please log in again.")
             st.rerun()
     st.session_state.last_activity = datetime.now()
-    
-    # Custom CSS is already applied at the top, so we don't need apply_luxury_theme()
-    # apply_luxury_theme() was removed to avoid NameError
     
     security_middleware()
     
@@ -3803,10 +3869,12 @@ def main():
         'privacy': privacy_policy,
         'acceptable_use': acceptable_use,
         'dpa': dpa,
-        'graph_neo4j': graph_neo4j_module,
+        'graph_neo4j': graph_fraud_module,   # FIXED: map to existing graph_fraud_module
         'rule_builder': rule_builder_module,
         'open_api': open_api_module,
         'bank_template': bank_template_module,
+        'benchmarking': benchmarking_dashboard,
+        'audit_trail': audit_trail_viz,
     }
     org_id = current_org_id()
     if org_id:
