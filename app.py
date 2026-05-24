@@ -85,9 +85,6 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# ==================== ALLOW LARGE FILE UPLOADS (STRESS TESTING) ====================
-st.set_option('server.maxUploadSize', 500)  # 500 MB maximum upload size
-
 # ==================== CUSTOM CSS ====================
 st.markdown("""
 <style>
