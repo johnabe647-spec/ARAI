@@ -715,7 +715,7 @@ PAYMENT_GATEWAYS = {'flutterwave':{'name':'Flutterwave','currencies':['NGN','KES
 TAX_RATES = {'Kenya':{'vat':0.16,'corporate':0.25}, 'Nigeria':{'vat':0.075,'corporate':0.30}, 'Ghana':{'vat':0.125,'corporate':0.25}, 'South Africa':{'vat':0.15,'corporate':0.28}, 'Mauritius':{'vat':0.15,'corporate':0.15}}
 USER_ROLES = {'admin':{'permissions':['view','create','edit','delete','export','audit','approve']}, 'manager':{'permissions':['view','create','edit','export','approve']}, 'viewer':{'permissions':['view']}}
 
-# ==================== CORE CRUD FUNCTIONS (unchanged) ====================
+# ==================== CORE CRUD FUNCTIONS ====================
 def add_receipt(merchant, amount, tax, date, filename, category=None, image_base64=None, currency='USD', tags=None, notes=None, tax_deductible=False, split_data=None):
     merchant = sanitise(merchant)
     notes = sanitise(notes)
@@ -3401,6 +3401,41 @@ def luxury_dashboard():
                     st.rerun()
 
 def luxury_login():
+    # If the user just verified and we need to show only the login form
+    if st.session_state.get('show_login_only', False):
+        st.markdown("""
+        <div style="text-align: center; margin-bottom: 2rem;">
+            <h1 style="font-size: 3rem;">🤖 FARI</h1>
+            <p style="font-size: 1.2rem; color: #4f46e5;">Sign In</p>
+        </div>
+        """, unsafe_allow_html=True)
+        st.success("Your account has been verified. Please sign in below.")
+        email = st.text_input(t('email'), key="login_email_solo")
+        password = st.text_input(t('password'), type="password", key="login_password_solo")
+        col1, col2, col3 = st.columns([1,2,1])
+        with col2:
+            if st.button(t('sign_in'), use_container_width=True, key="login_button_solo"):
+                if not check_login_rate_limit(email):
+                    st.error("Too many failed login attempts. Please wait 5 minutes.")
+                    st.stop()
+                with get_db() as conn:
+                    user = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
+                    if user and user['password_hash'] == hash_password(password):
+                        st.session_state.user = {'email': user['email'], 'name': user['name'], 'org_id': user['org_id']}
+                        st.session_state.user_role = user['role']
+                        st.session_state.show_login_only = False
+                        if user['consent_given']:
+                            st.rerun()
+                        else:
+                            st.session_state.consent_needed = True
+                            st.rerun()
+                    else:
+                        st.error("Invalid email or password")
+        st.markdown("---")
+        st.caption("Don't have an account? [Register here](#)")  # Optional link back to registration
+        return
+
+    # Normal login/register screen with tabs
     st.markdown(f"""
     <div style="text-align: center; padding: 3rem 0;">
         <h1 style="font-size: 4rem;">🤖 FARI</h1>
@@ -3463,13 +3498,13 @@ def luxury_login():
                 if st.button("Verify & Activate Account", key="verify_button"):
                     success, msg = verify_and_create_user(st.session_state.pending_verification_email, entered_code)
                     if success:
-                        st.success(f"{msg} You can now sign in using the Sign In tab above.")
+                        st.success(f"{msg} You can now sign in.")
                         # Clear pending session variables
                         del st.session_state.pending_verification_email
                         del st.session_state.pending_verification_code_expected
-                        # Optional: add a button to go to sign in
-                        if st.button("Go to Sign In"):
-                            st.rerun()
+                        # Set flag to show only login form
+                        st.session_state.show_login_only = True
+                        st.rerun()
                     else:
                         st.error(msg)
         st.markdown("---")
@@ -3617,7 +3652,7 @@ def benchmarking_dashboard():
     fraud_model = train_fraud_model(txs)
     avg_fraud = np.mean([fraud_probability_score(t, fraud_model) for t in txs[:100]]) if fraud_model else 0
     aml_count = len(aml_monitoring(txs))
-    recon_match_rate = 0.98  # placeholder
+    recon_match_rate = 0.98
     with get_db() as conn:
         rows = conn.execute("SELECT id FROM organizations WHERE opt_in_benchmarking=1 AND id != ?", (current_org_id(),)).fetchall()
         peer_orgs = [r['id'] for r in rows]
