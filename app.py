@@ -85,6 +85,9 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+# ==================== ALLOW LARGE FILE UPLOADS (STRESS TESTING) ====================
+st.set_option('server.maxUploadSize', 500)  # 500 MB maximum upload size
+
 # ==================== CUSTOM CSS ====================
 st.markdown("""
 <style>
@@ -671,7 +674,7 @@ def validate_password(pw):
     if not re.search(r'[0-9]', pw): return False, "Password must contain a number."
     return True, "OK"
 
-def validate_file_upload(uploaded_file, max_size_mb=5, allowed_types=None):
+def validate_file_upload(uploaded_file, max_size_mb=100, allowed_types=None):
     if allowed_types is None:
         allowed_types = ['image/jpeg', 'image/png', 'application/pdf', 'text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
     if uploaded_file.size > max_size_mb * 1024 * 1024:
@@ -1822,7 +1825,7 @@ def mobile_money_module():
         if not check_upload_rate_limit(st.session_state.user['email']):
             st.error("Upload limit reached (10 files per hour). Please try again later.")
             return
-        ok, msg = validate_file_upload(uploaded, max_size_mb=10, allowed_types=['text/csv','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+        ok, msg = validate_file_upload(uploaded, max_size_mb=100, allowed_types=['text/csv','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
         if not ok:
             st.error(msg)
             return
@@ -1841,7 +1844,7 @@ def gateways_module():
         if not check_upload_rate_limit(st.session_state.user['email']):
             st.error("Upload limit reached (10 files per hour). Please try again later.")
             return
-        ok, msg = validate_file_upload(uploaded, max_size_mb=10, allowed_types=['text/csv','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+        ok, msg = validate_file_upload(uploaded, max_size_mb=100, allowed_types=['text/csv','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
         if not ok:
             st.error(msg)
             return
@@ -1965,7 +1968,7 @@ def ocr_module():
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
-        ok, msg = validate_file_upload(uploaded, max_size_mb=5, allowed_types=['image/jpeg','image/png','application/pdf'])
+        ok, msg = validate_file_upload(uploaded, max_size_mb=100, allowed_types=['image/jpeg','image/png','application/pdf'])
         if not ok:
             st.error(msg)
             return
@@ -2115,7 +2118,7 @@ def batch_import_module():
                 set_system_lock(True)
                 st.error("Malicious file detected. System locked.")
                 st.stop()
-            ok, msg = validate_file_upload(uploaded, max_size_mb=10, allowed_types=['text/csv','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+            ok, msg = validate_file_upload(uploaded, max_size_mb=100, allowed_types=['text/csv','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
             if not ok:
                 st.error(msg)
                 return
@@ -2156,7 +2159,7 @@ def documents_module():
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
-        ok, msg = validate_file_upload(uploaded, max_size_mb=5, allowed_types=['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
+        ok, msg = validate_file_upload(uploaded, max_size_mb=100, allowed_types=['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
         if not ok:
             st.error(msg)
             return
@@ -2419,7 +2422,7 @@ def multi_bank_module():
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
-        ok, msg = validate_file_upload(uploaded, max_size_mb=10, allowed_types=['text/csv','application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+        ok, msg = validate_file_upload(uploaded, max_size_mb=100, allowed_types=['text/csv','application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
         if not ok:
             st.error(msg)
             return
@@ -2519,7 +2522,7 @@ def zero_touch_reconciliation():
             set_system_lock(True)
             st.error("Malicious file detected. System locked.")
             st.stop()
-        ok, msg = validate_file_upload(uploaded, max_size_mb=10)
+        ok, msg = validate_file_upload(uploaded, max_size_mb=100, allowed_types=['application/pdf','text/csv','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
         if not ok: st.error(msg); return
         with st.spinner("AI reading statement and matching transactions..."):
             time.sleep(2)
@@ -2714,7 +2717,7 @@ def am_testing_module():
             if not check_upload_rate_limit(st.session_state.user['email']):
                 st.error("Upload limit reached (10 files per hour).")
                 return
-            ok, msg = validate_file_upload(uploaded_contract, max_size_mb=10, allowed_types=['application/pdf'])
+            ok, msg = validate_file_upload(uploaded_contract, max_size_mb=100, allowed_types=['application/pdf'])
             if not ok:
                 st.error(msg)
                 return
@@ -2979,7 +2982,7 @@ def am_testing_module():
                     if st.button(t('record_transaction'), key=f"btn_{f['id']}_plugin"):
                         receipt_id = None
                         if receipt:
-                            ok, msg = validate_file_upload(receipt, max_size_mb=5)
+                            ok, msg = validate_file_upload(receipt, max_size_mb=100)
                             if not ok:
                                 st.error(msg)
                                 continue
