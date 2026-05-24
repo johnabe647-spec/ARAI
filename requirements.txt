@@ -60,3 +60,6 @@ packaging>=23.0
 # For OCR (optional)
 pytesseract>=0.3.10
 opencv-python>=4.8.0
+
+# For scheduling tasks (optional)
+apscheduler>=3.0.0
