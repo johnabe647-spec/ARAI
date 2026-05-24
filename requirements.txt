@@ -1,65 +1,69 @@
-# Core frameworks
-streamlit>=1.28.0
+# ============================================================================
+# FARI – Core Dependencies (Required)
+# ============================================================================
+streamlit>=1.35.0
 pandas>=2.0.0
-numpy>=1.24.0
 plotly>=5.17.0
-
-# Machine learning & data processing
+numpy>=1.24.0
 scikit-learn>=1.3.0
-scipy>=1.10.0
 networkx>=3.0
-
-# PDF & document handling
-pdfplumber>=0.10.0
-openpyxl>=3.1.0
-pypdf2>=3.0.0
-pillow>=10.0.0
-
-# AI / NLP
-openai>=1.0.0
-sentence-transformers>=2.2.0
-groq>=0.4.0
-
-# Graph database
-neo4j>=5.14.0
-
-# Web framework for Open Banking API (optional)
-fastapi>=0.100.0
-uvicorn>=0.23.0
-
-# Email & web
-feedparser>=6.0.0
-beautifulsoup4>=4.12.0
 requests>=2.31.0
-
-# Calendar UI
-streamlit-calendar>=0.1.0
-
-# Security & 2FA
+feedparser>=6.0.10
+beautifulsoup4>=4.12.0
+pillow>=10.0.0
 pyotp>=2.9.0
 qrcode>=7.4.0
-cryptography>=41.0.0
+pdfplumber>=0.10.0
+openpyxl>=3.1.0           # Excel .xlsx files
+xlrd>=2.0.0               # Older Excel .xls files
+streamlit-calendar>=0.1.0
+python-magic>=0.4.27      # MIME type detection for file uploads
+neo4j>=5.14.0             # Graph database for fraud detection
 
-# Excel & CSV handling
-xlrd>=2.0.0
+# ============================================================================
+# FARI – Internal / Custom Modules (no pip install – part of your codebase)
+# ============================================================================
+# These are your own Python files, not on PyPI:
+#   neo4j_utils.py
+#   rules_engine.py
+#   graph_explain.py
+#   bank_parser_templates.py
+#   brain.py
+#   embedding_utils.py (optional, for RAG)
 
-# PDF text extraction (alternative)
-pypdf>=3.0.0
+# ============================================================================
+# Optional – Voice Commands (speech_recognition + pyttsx3)
+# ============================================================================
+# speechrecognition>=3.10.0
+# pyttsx3>=2.90
 
-# Voice features (optional)
-SpeechRecognition>=3.10.0
-pyttsx3>=2.90
+# ============================================================================
+# Optional – Background Scheduling (continuous AML scans)
+# ============================================================================
+# apscheduler>=3.10.0
 
-# ClamAV antivirus (optional)
-clamd>=1.0.2
+# ============================================================================
+# Optional – Advanced Forecasting (Prophet – heavy, requires pystan)
+# ============================================================================
+# prophet>=1.1.0
 
-# Utilities
-python-dotenv>=1.0.0
-packaging>=23.0
+# ============================================================================
+# Optional – RAG / Embeddings (for knowledge base)
+# ============================================================================
+# chromadb>=0.4.0
+# sentence-transformers>=2.2.0
 
-# For OCR (optional)
-pytesseract>=0.3.10
-opencv-python>=4.8.0
+# ============================================================================
+# Optional – LLM Providers (Brain)
+# ============================================================================
+# openai>=1.0.0
+# groq>=0.4.0
+# Note: Ollama is a separate system service, not a Python package.
+#       Install from https://ollama.com
 
-# For scheduling tasks (optional)
-apscheduler>=3.0.0
+# ============================================================================
+# Development & Testing (not needed in production)
+# ============================================================================
+# locust>=2.20.0           # Load testing
+# pytest>=7.4.0            # Unit tests
+# reportlab>=4.0.0         # Generate test PDFs
