@@ -46,7 +46,15 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
 from email import encoders
 import mimetypes
-from apscheduler.schedulers.background import BackgroundScheduler
+
+# ==================== Optional APScheduler (graceful fallback) ====================
+APSCHEDULER_AVAILABLE = False
+try:
+    from apscheduler.schedulers.background import BackgroundScheduler
+    APSCHEDULER_AVAILABLE = True
+except ImportError:
+    BackgroundScheduler = None
+
 warnings.filterwarnings('ignore')
 
 # ==================== SUPER FARI IMPORTS ====================
@@ -77,97 +85,36 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# ==================== CUSTOM CSS (Matches Marketing Site) ====================
+# ==================== CUSTOM CSS ====================
 st.markdown("""
 <style>
-    .stApp {
-        background: linear-gradient(135deg, #f5f7fa 0%, #eef2f7 100%);
-    }
-    .dark .stApp {
-        background: #0a0f1a;
-    }
-    h1, h2, h3, h4, h5, h6 {
-        font-weight: 600 !important;
-    }
+    .stApp { background: linear-gradient(135deg, #f5f7fa 0%, #eef2f7 100%); }
+    .dark .stApp { background: #0a0f1a; }
+    h1, h2, h3, h4, h5, h6 { font-weight: 600 !important; }
     .stButton > button {
-        background-color: #4f46e5;
-        color: white;
-        border-radius: 9999px;
-        padding: 0.5rem 1.5rem;
-        font-weight: 600;
-        border: none;
-        transition: all 0.2s;
+        background-color: #4f46e5; color: white; border-radius: 9999px;
+        padding: 0.5rem 1.5rem; font-weight: 600; border: none; transition: all 0.2s;
     }
-    .stButton > button:hover {
-        background-color: #4338ca;
-        transform: translateY(-2px);
-        box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.3);
-    }
-    .stMetric {
-        background-color: #ffffff;
-        border-radius: 1rem;
-        padding: 1rem;
-        border-left: 4px solid #4f46e5;
-        box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-    }
-    .dark .stMetric {
-        background-color: #1a2332;
-        border-left-color: #818cf8;
-    }
-    .stDataFrame {
-        border-radius: 1rem;
-        overflow: hidden;
-    }
-    .stMarkdown, p, div, span, label {
-        color: #1e293b;
-    }
-    .dark .stMarkdown, .dark p, .dark div, .dark span, .dark label {
-        color: #e2e8f0;
-    }
-    .stSelectbox div[data-baseweb="select"] > div {
-        border-radius: 0.75rem;
-    }
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 1rem;
-    }
-    .stTabs [data-baseweb="tab"] {
-        border-radius: 9999px;
-        padding: 0.5rem 1rem;
-        font-weight: 500;
-    }
-    .stTabs [aria-selected="true"] {
-        background-color: #4f46e5;
-        color: white;
-    }
-    [data-testid="stSidebar"] {
-        background: #ffffff;
-        border-right: 1px solid #e0e6ed;
-    }
-    .dark [data-testid="stSidebar"] {
-        background: #111827;
-        border-right-color: #2c5f82;
-    }
-    .custom-card {
-        background: white;
-        border-radius: 1rem;
-        padding: 1rem;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        transition: transform 0.2s, box-shadow 0.2s;
-    }
-    .custom-card:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-    }
-    .dark .custom-card {
-        background: #1e293b;
-    }
-    .gradient-text {
-        background: linear-gradient(90deg, #3b82f6, #a855f7, #ec4899);
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
-        font-weight: 800;
-    }
+    .stButton > button:hover { background-color: #4338ca; transform: translateY(-2px);
+        box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.3); }
+    .stMetric { background-color: #ffffff; border-radius: 1rem; padding: 1rem;
+        border-left: 4px solid #4f46e5; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+    .dark .stMetric { background-color: #1a2332; border-left-color: #818cf8; }
+    .stDataFrame { border-radius: 1rem; overflow: hidden; }
+    .stMarkdown, p, div, span, label { color: #1e293b; }
+    .dark .stMarkdown, .dark p, .dark div, .dark span, .dark label { color: #e2e8f0; }
+    .stSelectbox div[data-baseweb="select"] > div { border-radius: 0.75rem; }
+    .stTabs [data-baseweb="tab-list"] { gap: 1rem; }
+    .stTabs [data-baseweb="tab"] { border-radius: 9999px; padding: 0.5rem 1rem; font-weight: 500; }
+    .stTabs [aria-selected="true"] { background-color: #4f46e5; color: white; }
+    [data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid #e0e6ed; }
+    .dark [data-testid="stSidebar"] { background: #111827; border-right-color: #2c5f82; }
+    .custom-card { background: white; border-radius: 1rem; padding: 1rem;
+        box-shadow: 0 1px 2px 0 rgba(0,0,0,0.1); transition: transform 0.2s, box-shadow 0.2s; }
+    .custom-card:hover { transform: translateY(-4px); box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+    .dark .custom-card { background: #1e293b; }
+    .gradient-text { background: linear-gradient(90deg, #3b82f6, #a855f7, #ec4899);
+        -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -768,7 +715,7 @@ PAYMENT_GATEWAYS = {'flutterwave':{'name':'Flutterwave','currencies':['NGN','KES
 TAX_RATES = {'Kenya':{'vat':0.16,'corporate':0.25}, 'Nigeria':{'vat':0.075,'corporate':0.30}, 'Ghana':{'vat':0.125,'corporate':0.25}, 'South Africa':{'vat':0.15,'corporate':0.28}, 'Mauritius':{'vat':0.15,'corporate':0.15}}
 USER_ROLES = {'admin':{'permissions':['view','create','edit','delete','export','audit','approve']}, 'manager':{'permissions':['view','create','edit','export','approve']}, 'viewer':{'permissions':['view']}}
 
-# ==================== CORE CRUD FUNCTIONS ====================
+# ==================== CORE CRUD FUNCTIONS (unchanged) ====================
 def add_receipt(merchant, amount, tax, date, filename, category=None, image_base64=None, currency='USD', tags=None, notes=None, tax_deductible=False, split_data=None):
     merchant = sanitise(merchant)
     notes = sanitise(notes)
@@ -3516,11 +3463,13 @@ def luxury_login():
                 if st.button("Verify & Activate Account", key="verify_button"):
                     success, msg = verify_and_create_user(st.session_state.pending_verification_email, entered_code)
                     if success:
-                        st.success(msg)
+                        st.success(f"{msg} You can now sign in using the Sign In tab above.")
+                        # Clear pending session variables
                         del st.session_state.pending_verification_email
                         del st.session_state.pending_verification_code_expected
-                        st.info("You can now log in with your email and password.")
-                        st.rerun()
+                        # Optional: add a button to go to sign in
+                        if st.button("Go to Sign In"):
+                            st.rerun()
                     else:
                         st.error(msg)
         st.markdown("---")
@@ -3668,15 +3617,14 @@ def benchmarking_dashboard():
     fraud_model = train_fraud_model(txs)
     avg_fraud = np.mean([fraud_probability_score(t, fraud_model) for t in txs[:100]]) if fraud_model else 0
     aml_count = len(aml_monitoring(txs))
-    recon_match_rate = 0.98  # placeholder – real implementation would compute from reconciliation results
+    recon_match_rate = 0.98  # placeholder
     with get_db() as conn:
         rows = conn.execute("SELECT id FROM organizations WHERE opt_in_benchmarking=1 AND id != ?", (current_org_id(),)).fetchall()
         peer_orgs = [r['id'] for r in rows]
         peer_fraud_scores = []
         peer_aml_counts = []
         peer_recon_rates = []
-        # For simplicity, we use placeholders – real implementation would query aggregated metrics from each org
-        peer_fraud_scores = [0.25, 0.40, 0.35]  # dummy
+        peer_fraud_scores = [0.25, 0.40, 0.35]
         peer_aml_counts = [2, 5, 3]
         peer_recon_rates = [0.96, 0.99, 0.94]
     if peer_fraud_scores:
@@ -3727,10 +3675,13 @@ def audit_trail_viz():
     st.plotly_chart(fig, use_container_width=True)
     st.caption("Click on a node to see details (simulated). In production, you would integrate a detail panel.")
 
-# ==================== Background Scheduler ====================
+# ==================== Background Scheduler (graceful fallback) ====================
 _scheduler_started = False
 def start_background_monitoring():
     global _scheduler_started
+    if not APSCHEDULER_AVAILABLE:
+        st.info("Background monitoring disabled: apscheduler not installed. To enable hourly scans, run: pip install apscheduler")
+        return
     if _scheduler_started:
         return
     scheduler = BackgroundScheduler()
@@ -3869,7 +3820,7 @@ def main():
         'privacy': privacy_policy,
         'acceptable_use': acceptable_use,
         'dpa': dpa,
-        'graph_neo4j': graph_fraud_module,   # FIXED: map to existing graph_fraud_module
+        'graph_neo4j': graph_fraud_module,
         'rule_builder': rule_builder_module,
         'open_api': open_api_module,
         'bank_template': bank_template_module,
